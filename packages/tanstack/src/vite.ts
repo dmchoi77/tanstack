@@ -9,6 +9,11 @@ import {
   SERVER_FN_BASE_DEFINE,
 } from "./server-container";
 import { defaultShared, eagerShared, resolveShared } from "./shared";
+import {
+  createRemoteStylesheetResolverModule,
+  REMOTE_STYLESHEET_RESOLVER_MODULE,
+  RESOLVED_REMOTE_STYLESHEET_RESOLVER_MODULE,
+} from "./remote-stylesheet-adapter";
 import { viteVersionPlugin } from "./vite-compat";
 
 export type TanStackStartModuleFederationOptions = Omit<ModuleFederationOptions, "target">;
@@ -18,6 +23,7 @@ export type TanStackStartModuleFederationOptions = Omit<ModuleFederationOptions,
 // Vite environment names allow only letters, digits, `$` and `_`.
 const SERVER_ENTRY_ENVIRONMENT = "mf_server";
 const SERVER_ENTRY_FILENAME = "remoteEntry.ssr.js";
+const PACKAGE_NAME = "@module-federation/tanstack";
 
 /** Creates one Vite federation plugin set for TanStack Start's client and SSR environments. */
 export function tanstackStartModuleFederation(
@@ -47,9 +53,37 @@ export function tanstackStartModuleFederation(
       // Internal `@module-federation/vite` option, not part of its public types.
       ...(isRemote ? { ssrEnvironment: SERVER_ENTRY_ENVIRONMENT } : {}),
     } as ModuleFederationOptions),
+    remoteStylesheetResolverPlugin(configured.remotes),
     devServerFunctionBasePlugin(),
     ...(isRemote ? serverEntryFunctionsPlugins(configured.name) : []),
   ];
+}
+
+function remoteStylesheetResolverPlugin(remotes: ModuleFederationOptions["remotes"]): Plugin {
+  const moduleCode = createRemoteStylesheetResolverModule(remotes);
+
+  return {
+    name: "tanstack-start-federation:remote-stylesheet-resolver",
+    enforce: "pre",
+    // The runtime imports the resolver by its package name, and only a module Vite
+    // processes reaches `resolveId` below. An installed package is otherwise externalized
+    // on the server and pre-bundled for the browser, and both resolve the adapter-free
+    // fallback instead.
+    configEnvironment() {
+      return {
+        optimizeDeps: { exclude: [PACKAGE_NAME] },
+        resolve: { noExternal: [PACKAGE_NAME] },
+      };
+    },
+    resolveId(id) {
+      return id === REMOTE_STYLESHEET_RESOLVER_MODULE
+        ? RESOLVED_REMOTE_STYLESHEET_RESOLVER_MODULE
+        : undefined;
+    },
+    load(id) {
+      return id === RESOLVED_REMOTE_STYLESHEET_RESOLVER_MODULE ? moduleCode : undefined;
+    },
+  };
 }
 
 /**
@@ -165,7 +199,7 @@ function serverEntryFunctionsPlugins(remoteName: string): Plugin[] {
         return {
           define: { __MF_TANSTACK_REMOTE_NAME__: JSON.stringify(remoteName) },
           // The caller reads the remote's name at build time, so it is bundled.
-          resolve: { noExternal: ["@module-federation/tanstack"] },
+          resolve: { noExternal: [PACKAGE_NAME] },
         };
       },
       transform: {
