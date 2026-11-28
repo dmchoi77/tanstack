@@ -230,6 +230,41 @@ test("Vite adapters inject the configured stylesheet resolver", () => {
   const resolved = plugin.resolveId("@module-federation/tanstack/remote-stylesheet-resolver");
   assert.equal(resolved, "\0@module-federation/tanstack/remote-stylesheet-resolver");
   assert.match(plugin.load(resolved), /https:\/\/remote\.example\/mf-manifest\.json/);
+  // An installed package must stay in Vite's module graph, or the runtime's import of the
+  // resolver never reaches this plugin.
+  assert.deepEqual(plugin.configEnvironment("ssr"), {
+    optimizeDeps: { exclude: ["@module-federation/tanstack"] },
+    resolve: { noExternal: ["@module-federation/tanstack"] },
+  });
+});
+
+test("adapter resolver modules keep a remote's key, name, and alias", async () => {
+  const plugin = tanstackStartModuleFederation({
+    name: "host",
+    remotes: {
+      keyed: {
+        alias: "catalog",
+        entry: "https://remote.example/remoteEntry.js?token=abc",
+        name: "remote",
+        shareScope: "private",
+        type: "module",
+      },
+    },
+  }).find(({ name }) => name === "tanstack-start-federation:remote-stylesheet-resolver");
+  const code = plugin.load("\0@module-federation/tanstack/remote-stylesheet-resolver");
+  assert.doesNotMatch(code, /shareScope|private/);
+
+  const remotes = JSON.parse(/createRemoteStylesheetResolver\((.*)\);/.exec(code)[1]);
+  const { createRemoteStylesheetResolver } = await import(
+    pathToFileURL(join(root, "packages", "tanstack", "dist", "runtime.js")).href
+  );
+  const resolve = createRemoteStylesheetResolver(remotes);
+  for (const remote of ["keyed", "catalog", "remote"]) {
+    assert.deepEqual(await resolve(`${remote}/Card`), {
+      expose: "./Card",
+      manifestUrl: "https://remote.example/mf-manifest.json?token=abc",
+    });
+  }
 });
 
 test("Rsbuild shared defaults never mutate caller overrides", () => {

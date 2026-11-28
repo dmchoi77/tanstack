@@ -1,10 +1,20 @@
 import { createElement, lazy, type ComponentProps, type ComponentType } from "react";
 import { fetchRemoteJson, type RemoteFetchOptions } from "./remote-fetch";
 import type { RemoteErrorCode } from "./remote-errors";
+import {
+  normalizeRemoteStylesheetRemotes,
+  type RemoteStylesheetRemoteInfo,
+  type RemoteStylesheetRemotes,
+} from "./remote-stylesheet-remotes";
 
 export { RemoteFetchError } from "./remote-fetch";
 export { REMOTE_ERROR_CODES, REMOTE_ERROR_DESCRIPTIONS } from "./remote-errors";
 export type { RemoteFetchOptions, RemoteErrorCode };
+export type {
+  RemoteStylesheetRemoteConfig,
+  RemoteStylesheetRemoteInfo,
+  RemoteStylesheetRemotes,
+} from "./remote-stylesheet-remotes";
 
 export type LazyRemoteOptions = {
   /** How long a failed load stays failed before a render tries again, in milliseconds. Defaults to 5 seconds. */
@@ -90,34 +100,6 @@ export type RemoteStylesheetResolver = (
   specifier: string,
 ) => RemoteStylesheetTarget | Promise<RemoteStylesheetTarget>;
 
-export type RemoteStylesheetRemoteConfig = {
-  entry?: string;
-  name?: string;
-  alias?: string;
-  external?: string | readonly string[];
-  type?: string;
-  internalName?: string;
-  entryGlobalName?: string;
-  shareScope?: string | string[];
-  [key: string]: unknown;
-};
-
-type RemoteStylesheetRemoteValue = string | readonly string[] | RemoteStylesheetRemoteConfig;
-
-export type RemoteStylesheetRemotes =
-  | Record<string, RemoteStylesheetRemoteValue>
-  | readonly (
-      | string
-      | RemoteStylesheetRemoteConfig
-      | Record<string, RemoteStylesheetRemoteValue>
-    )[];
-
-export type RemoteStylesheetRemoteInfo = {
-  entry: string;
-  name: string;
-  alias?: string;
-};
-
 export type RemoteStylesheetResolverOptions = {
   /**
    * Converts the configured remote entry into the manifest URL used for CSS metadata.
@@ -157,7 +139,7 @@ export function createRemoteStylesheetResolver(
   remotes: RemoteStylesheetRemotes = {},
   { resolveManifestUrl = defaultManifestUrl }: RemoteStylesheetResolverOptions = {},
 ): RemoteStylesheetResolver {
-  const configured = normalizeRemotes(remotes);
+  const configured = normalizeRemoteStylesheetRemotes(remotes);
 
   return async (specifier) => {
     const { remoteName, expose } = splitRemoteSpecifier(specifier);
@@ -253,98 +235,11 @@ export async function getRemoteStylesheets(
   }
 }
 
-type NormalizedRemote = {
-  aliases: string[];
-  info: RemoteStylesheetRemoteInfo;
-};
-
-function normalizeRemotes(remotes: RemoteStylesheetRemotes): NormalizedRemote[] {
-  if (Array.isArray(remotes)) {
-    return remotes.flatMap((remote) => {
-      if (typeof remote === "string" || isRemoteConfig(remote)) {
-        return [normalizeRemote(undefined, remote)];
-      }
-      return Object.entries(remote as Record<string, RemoteStylesheetRemoteValue>).map(
-        ([key, value]) => normalizeRemote(key, value),
-      );
-    });
-  }
-  return Object.entries(remotes).map(([key, remote]) => normalizeRemote(key, remote));
-}
-
-function normalizeRemote(
-  key: string | undefined,
-  remote: RemoteStylesheetRemoteValue,
-): NormalizedRemote {
-  if (typeof remote === "string") {
-    const named = parseNamedRemote(remote);
-    const entry = named?.entry ?? remote;
-    const name = named?.name ?? key;
-    if (!name) {
-      throw new TypeError(`A remote string must include a name when used in an array: ${remote}`);
-    }
-    return {
-      aliases: uniqueStrings([key, name]),
-      info: { entry, name },
-    };
-  }
-
-  if (isRemoteEntryList(remote)) {
-    const first = remote[0];
-    if (!first) {
-      throw new TypeError(`Remote "${key ?? "unknown"}" must define an entry.`);
-    }
-    return normalizeRemote(key, first);
-  }
-
-  const external = firstString(remote.external);
-  const source = remote.entry ?? external;
-  const parsed = source ? parseNamedRemote(source) : undefined;
-  const name = remote.name ?? parsed?.name ?? key;
-  if (!name) throw new TypeError("A configured remote must have a name.");
-  const entry = parsed?.entry ?? source;
-  if (!entry) {
-    throw new TypeError(`Remote "${name}" must define an entry or external URL.`);
-  }
-  return {
-    aliases: uniqueStrings([key, name, parsed?.name, remote.alias]),
-    info: { alias: remote.alias ?? (key !== name ? key : undefined), entry, name },
-  };
-}
-
-function isRemoteConfig(value: unknown): value is RemoteStylesheetRemoteConfig {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const remote = value as Record<string, unknown>;
-  return (
-    typeof remote.entry === "string" ||
-    typeof remote.external === "string" ||
-    Array.isArray(remote.external) ||
-    typeof remote.name === "string" ||
-    typeof remote.alias === "string"
-  );
-}
-
-function isRemoteEntryList(value: unknown): value is readonly string[] {
-  return Array.isArray(value);
-}
-
-function firstString(value: string | readonly string[] | undefined): string | undefined {
-  return typeof value === "string" ? value : value?.find((item): item is string => Boolean(item));
-}
-
 async function loadAdapterResolver(): Promise<RemoteStylesheetResolver> {
   adapterResolver ??= import("@module-federation/tanstack/remote-stylesheet-resolver").then(
     ({ resolveRemoteStylesheet }) => resolveRemoteStylesheet,
   );
   return adapterResolver;
-}
-
-function parseNamedRemote(remote: string): { entry: string; name: string } | undefined {
-  const match = /^([^/@]+)@(.+)$/.exec(remote);
-  const name = match?.[1];
-  const entry = match?.[2];
-  if (!name || !entry || (!entry.includes("://") && !entry.startsWith("/"))) return undefined;
-  return { entry, name };
 }
 
 function splitRemoteSpecifier(specifier: string): { expose: string; remoteName: string } {
@@ -364,25 +259,19 @@ function splitRemoteSpecifier(specifier: string): { expose: string; remoteName: 
 }
 
 function defaultManifestUrl(remote: RemoteStylesheetRemoteInfo): string {
-  if (/\.json(?:[?#]|$)/i.test(remote.entry)) return remote.entry;
+  // Only the path names the file: a query or hash can mention `.json` without being one.
+  const suffixIndex = remote.entry.search(/[?#]/);
+  const path = suffixIndex < 0 ? remote.entry : remote.entry.slice(0, suffixIndex);
+  if (/\.json$/i.test(path)) return remote.entry;
 
   try {
     const url = new URL(remote.entry);
     url.pathname = url.pathname.replace(/[^/]*$/, "mf-manifest.json");
     return url.href;
   } catch {
-    const hashIndex = remote.entry.indexOf("#");
-    const hash = hashIndex >= 0 ? remote.entry.slice(hashIndex) : "";
-    const withoutHash = hashIndex >= 0 ? remote.entry.slice(0, hashIndex) : remote.entry;
-    const queryIndex = withoutHash.indexOf("?");
-    const query = queryIndex >= 0 ? withoutHash.slice(queryIndex) : "";
-    const pathname = queryIndex >= 0 ? withoutHash.slice(0, queryIndex) : withoutHash;
-    return `${pathname.replace(/[^/]*$/, "mf-manifest.json")}${query}${hash}`;
+    const suffix = suffixIndex < 0 ? "" : remote.entry.slice(suffixIndex);
+    return `${path.replace(/[^/]*$/, "mf-manifest.json")}${suffix}`;
   }
-}
-
-function uniqueStrings(values: (string | undefined)[]): string[] {
-  return [...new Set(values.filter((value): value is string => Boolean(value)))];
 }
 
 interface ManifestCacheEntry {

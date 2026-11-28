@@ -309,6 +309,16 @@ rendering or hydration recovery instead.
   failures through `onError`, and still rejects when the manifest is unreachable or does
   not list the expose. The explicit `getRemoteStylesheets(manifestUrl, expose, options)`
   form remains available when the manifest boundary is known by the caller.
+
+  The adapter resolver matches a remote by its configured key, `name`, or `alias`, and
+  reads the manifest from the remote's entry: an entry that is already a `.json` manifest
+  is used as is, and any other entry, such as `remoteEntry.js`, maps to `mf-manifest.json`
+  in the same directory. A remote configured with several entries uses the first one. For
+  a different layout, build a resolver with
+  `createRemoteStylesheetResolver(remotes, { resolveManifestUrl })` and pass it as the
+  `resolveRemote` option. Without an adapter, such as in a unit test, the `remote/Expose`
+  form rejects with `RemoteStylesheetResolutionError` unless `resolveRemote` is passed.
+
 - **`dedupeRemoteStylesheets(...groups)`** removes duplicate stylesheet URLs while
   preserving their first declaration order.
 

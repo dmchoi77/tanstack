@@ -6,6 +6,7 @@ const entry = {
   "remote-errors": "./src/remote-errors.ts",
   "remote-fetch": "./src/remote-fetch.ts",
   "remote-stylesheet-adapter": "./src/remote-stylesheet-adapter.ts",
+  "remote-stylesheet-remotes": "./src/remote-stylesheet-remotes.ts",
   "remote-stylesheet-resolver": "./src/remote-stylesheet-resolver.ts",
   rsbuild: "./src/rsbuild.ts",
   runtime: "./src/runtime.ts",

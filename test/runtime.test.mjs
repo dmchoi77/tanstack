@@ -717,6 +717,34 @@ test("resolves stylesheet manifests from Vite and Rsbuild remote identities", as
     (await signedEntryResolver("signed_remote/Card")).manifestUrl,
     `${origin}/resolver/signed/mf-manifest.json?token=abc#fragment`,
   );
+
+  // Only the path decides whether an entry is already a manifest.
+  const jsonQueryResolver = createRemoteStylesheetResolver({
+    json_query: `${origin}/resolver/query/remoteEntry.js?v=build.json`,
+    manifest_query: `${origin}/resolver/query/custom-manifest.json?v=1#hash`,
+    relative: "/resolver/query/remoteEntry.js?next=a.json",
+    fallbacks: [
+      `fallbacks@${origin}/resolver/first/remoteEntry.js`,
+      "fallbacks@https://b.test/x.js",
+    ],
+  });
+  assert.equal(
+    (await jsonQueryResolver("json_query/Card")).manifestUrl,
+    `${origin}/resolver/query/mf-manifest.json?v=build.json`,
+  );
+  assert.equal(
+    (await jsonQueryResolver("manifest_query/Card")).manifestUrl,
+    `${origin}/resolver/query/custom-manifest.json?v=1#hash`,
+  );
+  assert.equal(
+    (await jsonQueryResolver("relative/Card")).manifestUrl,
+    "/resolver/query/mf-manifest.json?next=a.json",
+  );
+  // A remote with fallback entries resolves stylesheets from the first one.
+  assert.equal(
+    (await jsonQueryResolver("fallbacks/Card")).manifestUrl,
+    `${origin}/resolver/first/mf-manifest.json`,
+  );
 });
 
 test("reports identity resolution failures without hiding them", async () => {
