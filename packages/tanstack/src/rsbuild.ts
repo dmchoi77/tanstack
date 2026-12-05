@@ -1,12 +1,13 @@
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   pluginModuleFederation,
   type ModuleFederationOptions,
 } from "@module-federation/rsbuild-plugin";
-import type { RsbuildPlugin } from "@rsbuild/core";
+import type { RsbuildPlugin, Rspack } from "@rsbuild/core";
 import type { NodeEntryLoaderOptions } from "./node-entry-loader";
 import {
+  createContainerClientCompile,
   createServerContainerCheck,
   createServerOnlyModuleCheck,
   resolveStartPluginCore,
@@ -365,6 +366,44 @@ function serverContainerFunctionsPlugin({
         providerEnvName: serverEnvironment,
         root: api.context.rootPath,
       });
+      const clientCompile = await createContainerClientCompile({
+        container: SERVER_CONTAINER_FILENAME,
+        envName: SERVER_CONTAINER_ENVIRONMENT,
+        root: api.context.rootPath,
+      });
+      // A watch rebuild compiles changed modules with a fresh module cache.
+      api.onBeforeEnvironmentCompile(({ environment }) => {
+        if (environment.name === SERVER_CONTAINER_ENVIRONMENT) clientCompile.reset();
+      });
+      // Modules are read as Start's own Rsbuild host reads them.
+      let inputFileSystem: Rspack.InputFileSystem | null = null;
+      api.modifyRspackConfig((config, { environment }) => {
+        if (environment.name !== SERVER_CONTAINER_ENVIRONMENT) return;
+        (config.plugins ??= []).push({
+          apply: (compiler: Rspack.Compiler) => (inputFileSystem = compiler.inputFileSystem),
+        });
+      });
+      // Registered after Start's transform, so Rspack runs it first.
+      api.transform(
+        { environments: [SERVER_CONTAINER_ENVIRONMENT], order: "pre", test: /\.[cm]?[jt]sx?$/ },
+        async (ctx) =>
+          (await clientCompile.compile(ctx.code, ctx.resource, {
+            mode: api.context.action === "dev" ? "dev" : "build",
+            resolve: (source, importer) =>
+              new Promise((resolve, reject) =>
+                ctx.resolve(dirname(cleanId(importer)), source, (error, resolved) =>
+                  error ? reject(error) : resolve(resolved ? cleanId(resolved) : null),
+                ),
+              ),
+            load: (id) =>
+              new Promise((resolve, reject) => {
+                ctx.addDependency(cleanId(id));
+                inputFileSystem!.readFile(cleanId(id), (error, data) =>
+                  error ? reject(error) : resolve(String(data)),
+                );
+              }),
+          })) ?? ctx.code,
+      );
 
       api.modifyEnvironmentConfig((config, { mergeEnvironmentConfig, name }) => {
         if (name !== SERVER_CONTAINER_ENVIRONMENT) return;
@@ -400,6 +439,10 @@ function serverContainerFunctionsPlugin({
       );
     },
   };
+}
+
+function cleanId(id: string): string {
+  return id.replace(/\?.*$/, "");
 }
 
 function externalizeServerShared(
