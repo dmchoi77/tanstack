@@ -31,6 +31,7 @@ export default defineConfig({
   plugins: [
     tanstackStartModuleFederation({
       name: "host",
+      shareStrategy: "loaded-first",
       remotes: {
         remote: {
           type: "module",
@@ -139,9 +140,14 @@ Defaults:
   load its chunks from the remote. TanStack Start otherwise derives `/` from
   `server.base`. An absolute asset prefix, such as a CDN URL, is kept.
 
-For hosts, set `shareStrategy: "loaded-first"`. With the default
-`version-first` strategy, the host fetches every remote's manifest during
-startup, and a single offline remote fails the whole page.
+Hosts on either bundler should set `shareStrategy: "loaded-first"` (a top-level
+option of the Vite wrapper, `federation.shareStrategy` here), so a remote loads
+when the host first uses it. With Module Federation's default `version-first`
+strategy, a host loads every remote's manifest and entry when it starts, and a
+single offline remote breaks it: an Rsbuild host leaves every remote loading,
+an Rsbuild host with `server: true` answers every request with a 500, and a
+Vite host renders the other remotes but logs a federation error for each shared
+package.
 
 ### SSR federation
 

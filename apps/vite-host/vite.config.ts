@@ -8,6 +8,8 @@ export default defineConfig({
     tanstackStartModuleFederation({
       name: "tanstack_vite_host",
       dts: false,
+      // Load each remote when it is first used, not every remote at startup.
+      shareStrategy: "loaded-first",
       shared: {
         // The root route renders the provider synchronously, so a Vite host must provide
         // the package eagerly. "workspace:*" is not a semver range, hence requiredVersion.
