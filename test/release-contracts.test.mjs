@@ -43,7 +43,7 @@ const { eagerShared, resolveShared } = await import(
 const { tanstackStartModuleFederation: tanstackStartRsbuildModuleFederation } = await import(
   pathToFileURL(join(packageRoot, "dist", "rsbuild.js")).href
 );
-const { createServerOnlyModuleCheck } = await import(
+const { createContainerClientCompile, createServerOnlyModuleCheck } = await import(
   pathToFileURL(join(packageRoot, "dist", "server-container.js")).href
 );
 
@@ -618,6 +618,56 @@ test("server containers reject the modules TanStack Start keeps out of the brows
   });
   devCheck(code, "/app/src/db.server.ts");
   assert.equal(warnings.length, 1);
+});
+
+test("server containers compile their modules as TanStack Start compiles the browser", async () => {
+  const files = {
+    "/app/src/env.ts": 'export { createServerOnlyFn as serverOnly } from "@tanstack/react-start";',
+    "/app/src/probe.ts": [
+      'import { createIsomorphicFn, createMiddleware } from "@tanstack/react-start";',
+      'import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";',
+      'import { serverOnly } from "./env";',
+      'import { secret } from "./secret.server";',
+      "export const readSecret = createServerOnlyFn(() => `SECRET-ONLY ${secret}`);",
+      // Like Start, the compiler follows aliases in modules that name a factory.
+      'export const readAliased = serverOnly(() => "SECRET-ALIASED");',
+      "const iso = createIsomorphicFn();",
+      'export const readTheme = iso.client(() => "client").server(() => "SECRET-ISO");',
+      "export const n = (42).toString();",
+      'const mw = createMiddleware().server(({ next }) => next({ context: "SECRET-MW" }));',
+      'export const fn = createServerFn().middleware([mw]).handler(async () => "HANDLER");',
+    ].join("\n"),
+  };
+  const host = {
+    mode: "build",
+    resolve: async (source) => (source === "./env" ? "/app/src/env.ts" : null),
+    load: async (id) => files[id],
+  };
+  const options = { container: "remoteEntry.ssr.js", envName: "mf_server" };
+  const { compile } = await createContainerClientCompile({
+    ...options,
+    root: join(root, "apps", "vite-remote"),
+  });
+  const { code } = await compile(files["/app/src/probe.ts"], "/app/src/probe.ts", host);
+  assert.doesNotMatch(code, /SECRET|secret\.server/);
+  assert.match(code, /createServerOnlyFn\(\) functions can only be called on the server!/);
+  assert.match(code, /readTheme = \(\) => "client"/);
+  // Server functions are left to Start's server compile.
+  assert.match(code, /\.handler\(async \(\) => "HANDLER"\)/);
+  // Other packages are compiled like the app; TanStack's own run on the server.
+  const library = await compile(files["/app/src/probe.ts"], "/app/node_modules/auth/x.js", host);
+  assert.doesNotMatch(library.code, /SECRET/);
+  const tanstack = "/app/node_modules/@tanstack/start-client-core/dist/esm/getStartOptions.js";
+  assert.equal(await compile(files["/app/src/probe.ts"], tanstack, host), null);
+
+  // Without Start's compiler, app modules that use the factories stop the build.
+  const missing = await createContainerClientCompile({ ...options, root: "/missing" });
+  await assert.rejects(
+    missing.compile(files["/app/src/probe.ts"], "/app/src/probe.ts", host),
+    /probe\.ts uses createServerOnlyFn.*could not load TanStack Start's compiler/,
+  );
+  const mention = "// Unlike createMiddlewares, this is plain.";
+  assert.equal(await missing.compile(mention, "/app/src/plain.ts", host), null);
 });
 
 // The Vite build waits for Module Federation's 10s module-parse timeout.

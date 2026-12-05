@@ -188,8 +188,14 @@ The build also fails when a `*.server.*` file, or a module that imports
 `@tanstack/<framework>-start/server` or `/server-only`, reaches the container
 (Rsbuild development builds warn instead); TanStack Start keeps those out of
 the browser build only. Imports that only `createServerFn` handlers use are
-fine. Other server-side code in exposed modules, such as `createServerOnlyFn`
-bodies, is still published, so keep secrets in handlers or `*.server.*` files.
+fine. Before Start's server compile, the adapter compiles the container's
+modules (except TanStack's own packages) with Start's browser compiler, which
+removes the rest of their server-side code: `createServerOnlyFn` functions
+throw, `createIsomorphicFn` functions run their `.client()` implementation, and
+`createMiddleware` loses `.server()` and `.validator()`, which run on the
+remote's server. This applies while a host renders the remote on its server
+too, so exposed code that needs server behavior there must call a server
+function.
 
 When a remote's server entry cannot load, the host's runtime plugin throws a
 `RemoteEntryError` whose `phase` is `fetch`, `evaluate`, or `loader` and whose

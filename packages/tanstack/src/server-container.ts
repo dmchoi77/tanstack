@@ -1,8 +1,10 @@
-// Build-time checks shared by the Rsbuild and Vite adapters for a remote's published server
-// container, which ships with the browser assets and so must not contain server function
-// handlers.
+// Build-time checks and compilation shared by the Rsbuild and Vite adapters for a remote's
+// published server container, which ships with the browser assets and so must not contain
+// server-only code.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { remoteServerFunctionBase } from "./server-functions";
 
 export const SERVER_CONTAINER_RPC = "@module-federation/tanstack/server-container-rpc";
@@ -20,6 +22,11 @@ const SERVER_ONLY_FILE = /\.server\.[^\\/]*$/;
 const SERVER_ONLY_IMPORT =
   /(?:\b(?:import|export)(?!\s+type\b)[\w\s{},*$]*?\bfrom\s*|\b(?:import|require)\s*\(?\s*)["'](@tanstack\/(?:react|solid|vue)-start\/server(?:-only)?)["']/;
 const NODE_MODULES = /[\\/]node_modules[\\/]/;
+// The factories whose server-side code TanStack Start's browser compile removes.
+const CLIENT_COMPILED_KINDS = ["Middleware", "IsomorphicFn", "ServerOnlyFn"];
+export const CLIENT_COMPILED_FACTORY = /createMiddleware|createIsomorphicFn|createServerOnlyFn/;
+const CLIENT_COMPILED_FACTORY_NAME =
+  /\b(?:createMiddleware|createIsomorphicFn|createServerOnlyFn)\b/;
 
 /**
  * Returns the directory of the `@tanstack/start-plugin-core` used by the app's TanStack
@@ -108,5 +115,101 @@ export function createServerOnlyModuleCheck({
       "handlers, which stay on the remote's server.";
     if (!warn) throw new Error(message);
     warn(message);
+  };
+}
+
+/** The bundler's side of a {@link createContainerClientCompile} call. */
+export interface ClientCompileHost {
+  mode: "build" | "dev";
+  /** Resolves an import to a module ID, or `null` when the bundler does not bundle it. */
+  resolve(source: string, importer: string): Promise<string | null>;
+  /** Reads a module that defines or re-exports a factory. */
+  load(id: string): Promise<string>;
+}
+
+interface StartCompiler {
+  // `map` is a Babel source map, which both bundlers accept.
+  compile(options: {
+    code: string;
+    id: string;
+    detectedKinds: Set<string>;
+  }): Promise<{ code: string; map: null } | null>;
+  ingestModule(options: { code: string; id: string }): unknown;
+}
+
+/**
+ * Compiles each module of a remote's server container as TanStack Start compiles it for the
+ * browser, with Start's own compiler, before Start's server compile turns server function
+ * handlers into RPC callers: `createServerOnlyFn` functions throw, `createIsomorphicFn`
+ * functions keep their `.client()` implementation, and `createMiddleware` drops `.server()`
+ * and `.validator()`. Server functions are left to the server compile, and TanStack's own
+ * packages to the server, where the container runs. When Start's compiler cannot be loaded, a
+ * module that uses those factories stops the build. `reset` drops the compiler's module cache
+ * before each (re)build.
+ */
+export async function createContainerClientCompile({
+  container,
+  envName,
+  root,
+}: {
+  container: string;
+  envName: string;
+  root: string;
+}) {
+  let start:
+    | {
+        StartCompiler: new (options: object) => StartCompiler;
+        detectKindsInCode: (code: string, env: "client") => Set<string>;
+        getLookupConfigurationsForEnv: (env: "client", framework: "react") => unknown;
+      }
+    | undefined;
+  try {
+    const dir = join(resolveStartPluginCore(root), "dist/esm/start-compiler");
+    const load = (file: string) => import(pathToFileURL(join(dir, file)).href);
+    const loaded = { ...(await load("compiler.js")), ...(await load("config.js")) };
+    const { StartCompiler, detectKindsInCode, getLookupConfigurationsForEnv } = loaded;
+    const exports = [StartCompiler, detectKindsInCode, getLookupConfigurationsForEnv];
+    if (exports.every((value) => typeof value === "function")) start = loaded;
+  } catch {}
+  const hosts = new AsyncLocalStorage<ClientCompileHost>();
+  let compiler: StartCompiler | undefined;
+
+  return {
+    reset() {
+      compiler = undefined;
+    },
+    async compile(code: string, id: string, host: ClientCompileHost) {
+      if (TANSTACK_PACKAGE.test(id)) return null;
+      if (!start) {
+        if (!CLIENT_COMPILED_FACTORY_NAME.test(code)) return null;
+        throw new Error(
+          `${id} uses createServerOnlyFn, createIsomorphicFn or createMiddleware, whose ` +
+            `server-side code must stay out of the remote's server container (${container}). ` +
+            "@module-federation/tanstack could not load TanStack Start's compiler from " +
+            "@tanstack/start-plugin-core to remove it; this TanStack Start version is not " +
+            "supported.",
+        );
+      }
+      const detectedKinds = start.detectKindsInCode(code, "client");
+      if (!CLIENT_COMPILED_KINDS.some((kind) => detectedKinds.has(kind))) return null;
+      const startCompiler = (compiler ??= new start.StartCompiler({
+        env: "client",
+        envName,
+        framework: "react",
+        getKnownServerFns: () => ({}),
+        loadModule: async (moduleId: string) => {
+          const moduleCode = await hosts.getStore()!.load(moduleId);
+          startCompiler.ingestModule({ code: moduleCode, id: moduleId });
+        },
+        lookupConfigurations: start.getLookupConfigurationsForEnv("client", "react"),
+        lookupKinds: new Set(CLIENT_COMPILED_KINDS),
+        mode: host.mode,
+        providerEnvName: envName,
+        resolveId: (source: string, importer: string) =>
+          hosts.getStore()!.resolve(source, importer),
+        root,
+      }));
+      return hosts.run(host, () => startCompiler.compile({ code, detectedKinds, id }));
+    },
   };
 }
