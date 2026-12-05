@@ -340,6 +340,57 @@ A timeout used to reject with the raw `AbortError`. It now rejects with a
 too when a server entry cannot be fetched, so check `code` instead of
 `name === "AbortError"`.
 
+## Deferring remote hydration
+
+TanStack Start's `<Hydrate>` works around remote components. The server renders
+the remote into the HTML as before; the browser keeps that markup and loads the
+remote's code only when the `when` trigger fires, such as `visible()` for a
+remote below the fold:
+
+```tsx
+import { lazyRemote } from "@module-federation/tanstack/runtime";
+import { createFileRoute } from "@tanstack/react-router";
+import { Hydrate } from "@tanstack/react-start";
+import { visible } from "@tanstack/react-start/hydration";
+
+const Reviews = lazyRemote(() => import("remote/Reviews"));
+
+export const Route = createFileRoute("/product")({
+  // Link the remote's stylesheets from `head` as in the previous section.
+  loader: () => (typeof window === "undefined" ? Reviews.preload().catch(() => null) : null),
+  component: () => (
+    <Hydrate when={visible()}>
+      <RemoteBoundary fallback="Loading…">
+        <Reviews />
+      </RemoteBoundary>
+    </Hydrate>
+  ),
+});
+```
+
+- **Share strategy.** The host must use `shareStrategy: "loaded-first"`. With
+  `version-first`, it loads every remote's manifest and entry at startup, and
+  only the exposed module's own chunks wait for the trigger.
+- **Loader.** The browser does not run the loader on the first page load, but
+  it does after a client-side navigation, where an unconditional `preload()`
+  loads the remote before the boundary is visible. Preloading only on the
+  server, as above, keeps the remote inline in the server response and leaves
+  the browser to load it when the boundary hydrates.
+- **Stylesheets.** Keep linking the remote's stylesheets from `head`: the
+  server-rendered markup needs them before any JavaScript runs.
+- **Prefetching.** A strategy passed as `prefetch`, such as
+  `visible({ rootMargin: "1200px" })`, loads only the host's code-split chunk
+  for the boundary, not the remote. To load the remote ahead of hydration, pass
+  a function that calls `preload()`:
+  `prefetch={async ({ waitFor }) => { await waitFor(idle()); await Reviews.preload().catch(() => null); }}`.
+  Hydration waits for the function, and a rejection reaches the nearest error
+  boundary. `idle()`, `interaction()`, `media()`, and `condition()` call it;
+  `visible()` ignores a function.
+- **Inside a remote.** An exposed module can use `<Hydrate>` too. The adapter
+  compiles the remote's server container with TanStack Start's transform, like
+  its browser build, so the server and the browser agree on each boundary, and
+  the boundary's chunk loads from the remote's origin.
+
 ## Remote server functions
 
 A remote's exposed modules can call the remote's `createServerFn`
@@ -457,6 +508,10 @@ the remote modules, as the examples here do.
   host's share scope.
 - A Vite dev server injects CSS from JavaScript, so its manifest lists no
   stylesheets and `getRemoteStylesheets` returns none for it in development.
+- In development, an Rsbuild host cannot render a Vite remote on the server
+  when the remote's exposed modules import `@tanstack/react-start`, for example
+  for `<Hydrate>`: the host resolves `@tanstack/router-core` subpaths to the
+  package's main entry. Production builds are not affected.
 
 ## Requirements
 
