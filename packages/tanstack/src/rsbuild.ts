@@ -8,6 +8,7 @@ import type { RsbuildPlugin } from "@rsbuild/core";
 import type { NodeEntryLoaderOptions } from "./node-entry-loader";
 import {
   createServerContainerCheck,
+  createServerOnlyModuleCheck,
   resolveStartPluginCore,
   SERVER_CONTAINER_RPC,
   SERVER_FN_BASE_DEFINE,
@@ -382,10 +383,17 @@ function serverContainerFunctionsPlugin({
           ],
         remoteName,
       });
+      let checkServerOnly: ((code: string, id: string) => void) | undefined;
 
       api.transform(
         { environments: [SERVER_CONTAINER_ENVIRONMENT], test: /\.[cm]?[jt]sx?$/ },
         ({ code, resource }) => {
+          // Development warns, as TanStack Start does for the browser.
+          checkServerOnly ??= createServerOnlyModuleCheck({
+            container: SERVER_CONTAINER_FILENAME,
+            warn: api.context.action === "dev" ? (message) => api.logger.warn(message) : undefined,
+          });
+          checkServerOnly(code, resource);
           check(code, resource);
           return code;
         },

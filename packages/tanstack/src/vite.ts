@@ -4,6 +4,7 @@ import { federation, type ModuleFederationOptions } from "@module-federation/vit
 import type { Plugin } from "vite";
 import {
   createServerContainerCheck,
+  createServerOnlyModuleCheck,
   resolveStartPluginCore,
   SERVER_CONTAINER_RPC,
   SERVER_FN_BASE_DEFINE,
@@ -165,6 +166,7 @@ function serverEntryFunctionsPlugins(remoteName: string): Plugin[] {
     .map((plugin): Plugin => ({ ...plugin, apply: "build" }));
 
   let check: ((code: string, id: string) => void) | undefined;
+  const checkServerOnly = createServerOnlyModuleCheck({ container: SERVER_ENTRY_FILENAME });
 
   return [
     ...compiler,
@@ -206,6 +208,7 @@ function serverEntryFunctionsPlugins(remoteName: string): Plugin[] {
         filter: { id: /\.[cm]?[jt]sx?(?:$|\?)/ },
         handler(code, id) {
           if (this.environment.name !== SERVER_ENTRY_ENVIRONMENT) return;
+          checkServerOnly(code, id);
           check ??= createServerContainerCheck({
             compilerLoaded: compiler.length > 0,
             container: SERVER_ENTRY_FILENAME,

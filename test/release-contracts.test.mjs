@@ -43,6 +43,9 @@ const { eagerShared, resolveShared } = await import(
 const { tanstackStartModuleFederation: tanstackStartRsbuildModuleFederation } = await import(
   pathToFileURL(join(packageRoot, "dist", "rsbuild.js")).href
 );
+const { createServerOnlyModuleCheck } = await import(
+  pathToFileURL(join(packageRoot, "dist", "server-container.js")).href
+);
 
 function upstreamOptions(options) {
   const plugins = tanstackStartModuleFederation(options);
@@ -578,6 +581,76 @@ test("Rsbuild SSR remotes ship a Node container with the browser assets", async 
     type: "commonjs-module",
   });
 });
+
+test("server containers reject the modules TanStack Start keeps out of the browser", () => {
+  const check = createServerOnlyModuleCheck({ container: "remoteEntry.ssr.cjs" });
+  const code = "export const value = 1;\n";
+  for (const id of ["/app/src/db.server.ts", "/app/src/db.server.tsx?tsr-split=component"]) {
+    assert.throws(
+      () => check(code, id),
+      /db\.server\.tsx? is a \*\.server\.\* file.*remoteEntry\.ssr\.cjs/,
+    );
+  }
+  for (const [importCode, specifier] of [
+    ['import "@tanstack/react-start/server-only";', "@tanstack/react-start/server-only"],
+    ["import { getRequest } from '@tanstack/solid-start/server';", "@tanstack/solid-start/server"],
+    ['const s = await import("@tanstack/vue-start/server");', "@tanstack/vue-start/server"],
+    ['export * from "@tanstack/react-start/server";', "@tanstack/react-start/server"],
+  ]) {
+    assert.throws(() => check(importCode, "/app/src/card.tsx"), {
+      message: new RegExp(`imports ${specifier},`),
+    });
+  }
+  // Packages, other entry points, and modules whose server-only imports Start's compiler
+  // removed from server function handlers pass.
+  check('import "@tanstack/react-start/server-only";', "/app/node_modules/lib/db.server.js");
+  check('import { createSsrRpc } from "@tanstack/react-start/ssr-rpc";', "/app/src/server.ts");
+  check('import "@tanstack/react-start/server-entry";', "/app/src/db.server/index.ts");
+  // Rsbuild checks TypeScript before its type imports are erased.
+  check('import type { Ctx } from "@tanstack/react-start/server";', "/app/src/card.tsx");
+  check('export type { Ctx } from "@tanstack/react-start/server";', "/app/src/card.tsx");
+  check('// Not "@tanstack/react-start/server-only" here.', "/app/src/card.tsx");
+
+  const warnings = [];
+  const devCheck = createServerOnlyModuleCheck({
+    container: "remoteEntry.ssr.cjs",
+    warn: (message) => warnings.push(message),
+  });
+  devCheck(code, "/app/src/db.server.ts");
+  assert.equal(warnings.length, 1);
+});
+
+// The Vite build waits for Module Federation's 10s module-parse timeout.
+for (const [bundler, app, config] of [
+  ["Vite", "vite-remote", "vite.config.ts"],
+  ["Rsbuild", "rsbuild-ssr-remote", "rsbuild.config.ts"],
+]) {
+  test(`${bundler} remotes fail to build when they expose a *.server.* module`, () => {
+    const source = join(root, "apps", app);
+    const copy = mkdtempSync(join(tmpdir(), "mf-tanstack-server-only-"));
+    try {
+      cpSync(source, copy, {
+        filter: (path) => !/[\\/](dist|node_modules)$/.test(path),
+        recursive: true,
+      });
+      symlinkSync(join(source, "node_modules"), join(copy, "node_modules"), "dir");
+      const configPath = join(copy, config);
+      writeFileSync(
+        configPath,
+        readFileSync(configPath, "utf8").replace(
+          "./src/server-functions.ts",
+          "./src/greeting.server.ts",
+        ),
+      );
+      const bin = join(source, "node_modules", ".bin", bundler.toLowerCase());
+      const result = spawnSync(bin, ["build"], { cwd: copy, encoding: "utf8" });
+      assert.notEqual(result.status, 0);
+      assert.match(result.stdout + result.stderr, /greeting\.server\.ts is a \*\.server\.\* file/);
+    } finally {
+      rmSync(copy, { force: true, recursive: true });
+    }
+  });
+}
 
 test("Rsbuild SSR hosts load remotes from an async-node CommonJS server", () => {
   const plugins = tanstackStartRsbuildModuleFederation({ federation: rsbuildHost, server: true });

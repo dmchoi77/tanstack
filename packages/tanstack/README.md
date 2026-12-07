@@ -150,9 +150,9 @@ Pass `server: true` (or an options object) to federate on the server:
 - **Remotes** (`exposes`) build a Node container, `remoteEntry.ssr.cjs`, next to
   `remoteEntry.js` in `dist/client` (its chunks go in `dist/client/ssr/`), and
   advertise it in `mf-manifest.json` as `ssrRemoteEntry`. Deploy `dist/client`
-  as usual; the container holds only the exposed modules, never the app's
-  server code. The remote's own server output is unchanged. Vite and Rsbuild
-  hosts can both render it.
+  as usual; the container is public and holds the exposed modules and what
+  they import (see below for what stays out). The remote's own server output
+  is unchanged. Vite and Rsbuild hosts can both render it.
 - **Hosts** (`remotes`) load remotes on the server through the Module
   Federation Node runtime. TanStack Start's server output becomes async-node
   CommonJS (`dist/server/index.cjs`), with `dist/server/index.js` re-exporting
@@ -177,6 +177,13 @@ treatment: the adapter has `@module-federation/vite` build it in its own
 `mf_server` environment (`dist/mf_server`, copied next to the browser assets),
 compiled as a caller. The remote's server keeps answering those calls; see
 [Remote server functions](#remote-server-functions).
+
+The build also fails when a `*.server.*` file, or a module that imports
+`@tanstack/<framework>-start/server` or `/server-only`, reaches the container
+(Rsbuild development builds warn instead); TanStack Start keeps those out of
+the browser build only. Imports that only `createServerFn` handlers use are
+fine. Other server-side code in exposed modules, such as `createServerOnlyFn`
+bodies, is still published, so keep secrets in handlers or `*.server.*` files.
 
 When a remote's server entry cannot load, the host's runtime plugin throws a
 `RemoteEntryError` whose `phase` is `fetch`, `evaluate`, or `loader` and whose
