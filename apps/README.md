@@ -41,7 +41,9 @@ have a **Visitor** page, linked from the navigation bar.
   `head` links them, so the cards are styled before JavaScript runs. The
   `rsbuild-remote` card mounts after hydration. Every remote sits behind
   `RemoteBoundary`, an error boundary with a fallback card, and the loader
-  ignores failed loads, so an offline remote never fails the route.
+  ignores failed loads, so an offline remote never fails the route. Like the
+  Rsbuild hosts, it uses `shareStrategy: "loaded-first"`, so it loads a remote
+  when a card first needs it instead of every remote at startup.
 - **Rsbuild host.** `RemoteCardSlot` calls `loadRemote()` in an effect and
   shows "Remote unavailable" when a remote fails. The host uses
   `shareStrategy: "loaded-first"`, so it does not fetch every remote's
