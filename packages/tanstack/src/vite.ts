@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { federation, type ModuleFederationOptions } from "@module-federation/vite";
 import type { Plugin } from "vite";
 import {
+  CLIENT_COMPILED_FACTORY,
+  createContainerClientCompile,
   createServerContainerCheck,
   createServerOnlyModuleCheck,
   resolveStartPluginCore,
@@ -168,7 +170,43 @@ function serverEntryFunctionsPlugins(remoteName: string): Plugin[] {
   let check: ((code: string, id: string) => void) | undefined;
   const checkServerOnly = createServerOnlyModuleCheck({ container: SERVER_ENTRY_FILENAME });
 
+  let clientCompile: ReturnType<typeof createContainerClientCompile> | undefined;
+
   return [
+    {
+      // Runs before Start's server compile, which keeps server-only code.
+      name: "tanstack-start-federation:server-entry-client-compile",
+      apply: "build",
+      enforce: "pre",
+      applyToEnvironment: ({ name }) => name === SERVER_ENTRY_ENVIRONMENT,
+      buildStart() {
+        // A watch rebuild compiles changed modules with a fresh module cache.
+        clientCompile ??= createContainerClientCompile({
+          container: SERVER_ENTRY_FILENAME,
+          envName: SERVER_ENTRY_ENVIRONMENT,
+          root: this.environment.config.root,
+        });
+        return clientCompile.then(({ reset }) => reset());
+      },
+      transform: {
+        filter: { id: /\.[cm]?[jt]sx?(?:$|\?)/, code: CLIENT_COMPILED_FACTORY },
+        async handler(code, id) {
+          const { compile } = await clientCompile!;
+          return compile(code, id, {
+            mode: "build",
+            resolve: async (source, importer) => {
+              const resolved = await this.resolve(source, importer);
+              return resolved && !resolved.external ? resolved.id : null;
+            },
+            load: async (moduleId) => {
+              const { code } = await this.load({ id: moduleId });
+              if (code == null) throw new Error(`could not load module ${moduleId}`);
+              return code;
+            },
+          });
+        },
+      },
+    },
     ...compiler,
     {
       name: "tanstack-start-federation:server-entry-rpc",

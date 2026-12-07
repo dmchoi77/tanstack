@@ -108,6 +108,23 @@ test("Vite remote's published SSR entry calls its server functions", () => {
   );
 });
 
+// Each remote's exposed `./serverFunctions` defines server-only code, which the browser build
+// leaves out. So must the public SSR container in `dist/client`; the remote's server keeps it.
+for (const [bundler, dist] of [
+  ["Vite", viteRemoteDist],
+  ["Rsbuild", rsbuildSsrRemoteDist],
+]) {
+  test(`${bundler} remote publishes no server-only code with its SSR container`, () => {
+    const server = readBundleCode(join(dist, "server"));
+    const published = readBundleCode(join(dist, "client"));
+    for (const probe of ["server-only", "isomorphic", "middleware"]) {
+      const marker = `${bundler} remote ${probe} probe`;
+      assert.ok(server.includes(marker), `the remote's server keeps the ${probe} probe`);
+      assert.ok(!published.includes(marker), `the public output omits the ${probe} probe`);
+    }
+  });
+}
+
 test("Rsbuild SSR remote publishes types that a host can type-check against", () => {
   const client = join(rsbuildSsrRemoteDist, "client");
   const manifest = readJson(join(client, "mf-manifest.json"));
