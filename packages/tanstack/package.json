@@ -155,8 +155,8 @@
     }
   },
   "devDependencies": {
-    "@module-federation/rsbuild-plugin": "2.9.2",
-    "@module-federation/runtime": "2.9.2",
+    "@module-federation/rsbuild-plugin": "2.9.7",
+    "@module-federation/runtime": "2.9.7",
     "@module-federation/vite": "1.24.1",
     "@rsbuild/core": "2.2.11",
     "@rslib/core": "1.0.3",
