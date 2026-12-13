@@ -223,7 +223,7 @@ importers:
         version: 1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/react-start':
         specifier: 1.170.1
-        version: 1.170.1(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1))
+        version: 1.170.1(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0))
       '@tanstack/router-core':
         specifier: 1.172.0
         version: 1.172.0
@@ -272,7 +272,7 @@ importers:
         version: 1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/react-start':
         specifier: 1.170.1
-        version: 1.170.1(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1))
+        version: 1.170.1(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0))
       example-host-context:
         specifier: workspace:*
         version: link:../host-context
@@ -314,14 +314,14 @@ importers:
         specifier: 2.9.7
         version: 2.9.7
       '@module-federation/vite':
-        specifier: 1.24.1
-        version: 1.24.1(typescript@7.0.2)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1))
+        specifier: 1.26.0
+        version: 1.26.0(typescript@7.0.2)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0))
       '@tanstack/react-router':
         specifier: 1.171.0
         version: 1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/react-start':
         specifier: 1.170.1
-        version: 1.170.1(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1))
+        version: 1.170.1(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0))
       '@tanstack/router-core':
         specifier: 1.172.0
         version: 1.172.0
@@ -361,7 +361,7 @@ importers:
         version: 7.0.2
       vite:
         specifier: 8.4.2
-        version: 8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1)
+        version: 8.4.2(@types/node@26.6.4)(jiti@2.7.0)
 
   apps/rsbuild-ssr-remote:
     dependencies:
@@ -373,7 +373,7 @@ importers:
         version: 1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/react-start':
         specifier: 1.170.1
-        version: 1.170.1(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1))
+        version: 1.170.1(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0))
       example-host-context:
         specifier: workspace:*
         version: link:../host-context
@@ -419,7 +419,7 @@ importers:
         version: 1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/react-start':
         specifier: 1.170.1
-        version: 1.170.1(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1))
+        version: 1.170.1(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0))
       '@tanstack/router-core':
         specifier: 1.172.0
         version: 1.172.0
@@ -447,13 +447,13 @@ importers:
         version: 19.3.0(@types/react@19.3.3)
       '@vitejs/plugin-react':
         specifier: 6.3.1
-        version: 6.3.1(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1))
+        version: 6.3.1(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0))
       typescript:
         specifier: 7.0.2
         version: 7.0.2
       vite:
         specifier: 8.4.2
-        version: 8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1)
+        version: 8.4.2(@types/node@26.6.4)(jiti@2.7.0)
 
   apps/vite-remote:
     dependencies:
@@ -465,7 +465,7 @@ importers:
         version: 1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/react-start':
         specifier: 1.170.1
-        version: 1.170.1(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1))
+        version: 1.170.1(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0))
       '@tanstack/router-core':
         specifier: 1.172.0
         version: 1.172.0
@@ -493,13 +493,13 @@ importers:
         version: 19.3.0(@types/react@19.3.3)
       '@vitejs/plugin-react':
         specifier: 6.3.1
-        version: 6.3.1(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1))
+        version: 6.3.1(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0))
       typescript:
         specifier: 7.0.2
         version: 7.0.2
       vite:
         specifier: 8.4.2
-        version: 8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1)
+        version: 8.4.2(@types/node@26.6.4)(jiti@2.7.0)
 
   packages/tanstack:
     devDependencies:
@@ -510,8 +510,8 @@ importers:
         specifier: 2.9.7
         version: 2.9.7
       '@module-federation/vite':
-        specifier: 1.24.1
-        version: 1.24.1(typescript@7.0.2)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1))
+        specifier: 1.26.0
+        version: 1.26.0(typescript@7.0.2)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0))
       '@rsbuild/core':
         specifier: 2.3.10
         version: 2.3.10(@module-federation/runtime-tools@2.9.7)
@@ -520,7 +520,7 @@ importers:
         version: 1.1.2(@module-federation/runtime-tools@2.9.7)(typescript@7.0.2)
       '@tanstack/react-start':
         specifier: 1.170.1
-        version: 1.170.1(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1))
+        version: 1.170.1(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0))
       '@types/node':
         specifier: 26.6.4
         version: 26.6.4
@@ -538,7 +538,7 @@ importers:
         version: 7.0.2
       vite:
         specifier: 8.4.2
-        version: 8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1)
+        version: 8.4.2(@types/node@26.6.4)(jiti@2.7.0)
 
 packages:
 
@@ -642,15 +642,6 @@ packages:
     engines: {node: '>=16.0.0'}
     hasBin: true
 
-  '@module-federation/dts-plugin@2.9.3':
-    resolution: {integrity: sha512-U5H8D36rLuCTS7ZPEAfvqIp6b5OZms3PComHPzFQcg12xlUr31PPi1gd3FbjKVFFvlqyDpEiDZ355fKi9ba5zA==}
-    peerDependencies:
-      typescript: ^4.9.0 || ^5.0.0 || ^6.0.0 || ^7.0.0
-      vue-tsc: '>=1.0.24'
-    peerDependenciesMeta:
-      vue-tsc:
-        optional: true
-
   '@module-federation/dts-plugin@2.9.7':
     resolution: {integrity: sha512-TgiTYOz7Koxat4egesgHH3OuvTUp884PgycOZmNkr8QhDxyRcVjZ7AD6vPSLOZ4aqnxi2itwR1TKvtoLpLU+yQ==}
     peerDependencies:
@@ -675,9 +666,6 @@ packages:
       webpack:
         optional: true
 
-  '@module-federation/error-codes@2.9.3':
-    resolution: {integrity: sha512-sXWo6XHOFKC1Dcu9DcSA1okZjtIz2y3uM+NJrAoSpeZ9QSPXielkMWT5PtG7MqGE3OQ+/HDawiLK53IOi3NHcQ==}
-
   '@module-federation/error-codes@2.9.7':
     resolution: {integrity: sha512-QCJzoKmS88GW18hEhNDwpAy07LIZ9QJsBJ2l+Pjv/ly/eIXofOTPO0nEFl839VUM66Hbk0JXmH42/qS1/Ll5DA==}
 
@@ -685,9 +673,6 @@ packages:
     resolution: {integrity: sha512-Bbe0ou4XKsE6fxiILPSM8rIluijziBxuAohlnbvpx5EgVLHjXIoLzvrbGrMlSXmVfPoW1utmpmOBUgAlFxKyKw==}
     peerDependencies:
       '@module-federation/runtime-tools': 2.9.7
-
-  '@module-federation/managers@2.9.3':
-    resolution: {integrity: sha512-C9yyp/edzCYs7+yvvQv2cBRd9A5/n9RPkGhn6KMBbchMuKWyn5qbC6pbl70TAkFh3wHRqcyUCIHrMf+Fek0u4A==}
 
   '@module-federation/managers@2.9.7':
     resolution: {integrity: sha512-5XAbSWtoCyIil5Gzccl+d2Ezn0qm7ohO1fYGmTnXxse+1F/aDr2jwV6RxIvI25+KdgChL77KPHZx90ARMGl1jA==}
@@ -724,35 +709,23 @@ packages:
       vue-tsc:
         optional: true
 
-  '@module-federation/runtime-core@2.9.3':
-    resolution: {integrity: sha512-E6AjfIWFgZOEATxf+GzBIg54Ejp7QFNTxtVzwnnhEEu01dErBo7qLjJvEPXGiN5sJTNf2a4HIW/wZTM23skouQ==}
-
   '@module-federation/runtime-core@2.9.7':
     resolution: {integrity: sha512-TlJmEnxrCOHXjdzGT8DSeTEyqhua0itFpB/R/mol73uTthFGhcwcS+V2TIs+x8LU1X1DJfGfWmcRcf3Xee3HMA==}
 
   '@module-federation/runtime-tools@2.9.7':
     resolution: {integrity: sha512-NASJrNCNrXdG8eLho9bv1Fm4U5macs3m+VmTyXRkjZG6NLrR9eGLaaE48jp3umXv+BdzvfPusGxiFrSR48FT7Q==}
 
-  '@module-federation/runtime@2.9.3':
-    resolution: {integrity: sha512-VCJV1VzKk+jvt+1CcTrslbl3LAKScHFpPxKSviafpMIqeHDWIDEY7ZEbVVJl/GuUjA36R7j0QhOPEjihPcz9/A==}
-
   '@module-federation/runtime@2.9.7':
     resolution: {integrity: sha512-o88m1WnpX77Cw496EssBoi9kW9tUjc5JKaBE1w2TDgluCjmvktP+ZgUMuQZycLj8n6KxuKtCAzlmIkcSa7Z6jg==}
-
-  '@module-federation/sdk@2.9.3':
-    resolution: {integrity: sha512-cT5ko/JDzGrKe8N+MFPgwb07G8fzmpnZbKZjGjXvT9phagQpiOfV6WQZhu1j+HtO152Frv1vjv/1Hhg2wMUL8g==}
 
   '@module-federation/sdk@2.9.7':
     resolution: {integrity: sha512-Geygwct9L/j2Q9lCeMA52wLDorE2VlWL6mOZ1SQ7wvcfi8Q6Hl8+QU/oiGB0qvMkGnW4iHtKoYLvl8lrQRIbew==}
 
-  '@module-federation/third-party-dts-extractor@2.9.3':
-    resolution: {integrity: sha512-jUWFWa5l7j2jb3JU9bfGHZ5luv6XAogMsvJ/yG59AZmhpliPozkyxYRjnbtik85IipZF4Cb06PW9qv5qRRf6OQ==}
-
   '@module-federation/third-party-dts-extractor@2.9.7':
     resolution: {integrity: sha512-nXDXT1tx79L7c9aGdgAxbEJfYd641NiuZGkolzNvx/skKUra2K0ISjxfPfQkdNYkEtPsSpTSxTHc+qHF8wDDcQ==}
 
-  '@module-federation/vite@1.24.1':
-    resolution: {integrity: sha512-JaekhQmyDKW0+OOovZemUBUeMydGqCIIo1bc5zH1wJKMFlpqVxJCx0zR3gCMzbFFDOIEBYo9fejzCwzrTDruqw==}
+  '@module-federation/vite@1.26.0':
+    resolution: {integrity: sha512-MoAEuT9I0ynMR38nGr9JFVP3JQ7X4K+VlOD0+JKYXCJhAYfoF7wel1SGfmOA1llMhDe2IxyBhchLiRnR3zP/nA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     peerDependencies:
       vite: ^5.1.0 || ^6.0.0 || ^7.0.0 || ^8.0.0
@@ -2220,18 +2193,6 @@ packages:
   whatwg-url@5.0.0:
     resolution: {integrity: sha512-saE57nupxk6v3HY35+jzBwYa0rKSy0XR8JSxZPwgLr7ys0IBzhGviA1/TUGJLmSVqs8pb9AnvICXEuOHLprYTw==}
 
-  ws@8.21.3:
-    resolution: {integrity: sha512-201TZ/kPWxoPr/OKWjquZR1SWKXcvxdH+e1xrx89b3YbmzLMFCLfnaG1HFIgWzJOEWZ7MvpK++odZufgYR50Rw==}
-    engines: {node: '>=10.0.0'}
-    peerDependencies:
-      bufferutil: ^4.0.1
-      utf-8-validate: '>=5.0.2'
-    peerDependenciesMeta:
-      bufferutil:
-        optional: true
-      utf-8-validate:
-        optional: true
-
   ws@8.23.1:
     resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
     engines: {node: '>=10.0.0'}
@@ -2250,11 +2211,6 @@ packages:
 
   yallist@3.1.1:
     resolution: {integrity: sha512-a4UGQaWPH59mOXUYnAG2ewncQS4i4F43Tv3JoAM+s2VDAmS9NsK8GpDMLrCHPksFT7h3K6TOoUNn2pb7RoXx4g==}
-
-  yaml@2.9.1:
-    resolution: {integrity: sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==}
-    engines: {node: '>= 14.6'}
-    hasBin: true
 
   zod@4.6.5:
     resolution: {integrity: sha512-v5l/aFXZQeai4awLbOpSoHecE9UiMrnfx75tEXLjNonXVARxQ5mOeipTjROUchszUNCqnE+hqAMujRsRHsut2Q==}
@@ -2412,21 +2368,6 @@ snapshots:
       - utf-8-validate
       - vue-tsc
 
-  '@module-federation/dts-plugin@2.9.3(typescript@7.0.2)':
-    dependencies:
-      '@module-federation/error-codes': 2.9.3
-      '@module-federation/managers': 2.9.3
-      '@module-federation/sdk': 2.9.3
-      '@module-federation/third-party-dts-extractor': 2.9.3
-      adm-zip: 0.6.1
-      isomorphic-ws: 5.0.0(ws@8.21.3)
-      typescript: 7.0.2
-      undici: 7.30.1
-      ws: 8.21.3
-    transitivePeerDependencies:
-      - bufferutil
-      - utf-8-validate
-
   '@module-federation/dts-plugin@2.9.7(typescript@7.0.2)':
     dependencies:
       '@module-federation/error-codes': 2.9.7
@@ -2464,17 +2405,11 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@module-federation/error-codes@2.9.3': {}
-
   '@module-federation/error-codes@2.9.7': {}
 
   '@module-federation/inject-external-runtime-core-plugin@2.9.7(@module-federation/runtime-tools@2.9.7)':
     dependencies:
       '@module-federation/runtime-tools': 2.9.7
-
-  '@module-federation/managers@2.9.3':
-    dependencies:
-      '@module-federation/sdk': 2.9.3
 
   '@module-federation/managers@2.9.7':
     dependencies:
@@ -2537,11 +2472,6 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@module-federation/runtime-core@2.9.3':
-    dependencies:
-      '@module-federation/error-codes': 2.9.3
-      '@module-federation/sdk': 2.9.3
-
   '@module-federation/runtime-core@2.9.7':
     dependencies:
       '@module-federation/error-codes': 2.9.7
@@ -2552,32 +2482,22 @@ snapshots:
       '@module-federation/runtime': 2.9.7
       '@module-federation/webpack-bundler-runtime': 2.9.7
 
-  '@module-federation/runtime@2.9.3':
-    dependencies:
-      '@module-federation/error-codes': 2.9.3
-      '@module-federation/runtime-core': 2.9.3
-      '@module-federation/sdk': 2.9.3
-
   '@module-federation/runtime@2.9.7':
     dependencies:
       '@module-federation/error-codes': 2.9.7
       '@module-federation/runtime-core': 2.9.7
       '@module-federation/sdk': 2.9.7
 
-  '@module-federation/sdk@2.9.3': {}
-
   '@module-federation/sdk@2.9.7': {}
-
-  '@module-federation/third-party-dts-extractor@2.9.3': {}
 
   '@module-federation/third-party-dts-extractor@2.9.7': {}
 
-  '@module-federation/vite@1.24.1(typescript@7.0.2)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1))':
+  '@module-federation/vite@1.26.0(typescript@7.0.2)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0))':
     dependencies:
-      '@module-federation/dts-plugin': 2.9.3(typescript@7.0.2)
-      '@module-federation/runtime': 2.9.3
-      '@module-federation/sdk': 2.9.3
-      vite: 8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1)
+      '@module-federation/dts-plugin': 2.9.7(typescript@7.0.2)
+      '@module-federation/runtime': 2.9.7
+      '@module-federation/sdk': 2.9.7
+      vite: 8.4.2(@types/node@26.6.4)(jiti@2.7.0)
     transitivePeerDependencies:
       - bufferutil
       - typescript
@@ -2971,14 +2891,14 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  '@tanstack/react-start-rsc@0.1.70(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1))':
+  '@tanstack/react-start-rsc@0.1.70(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0))':
     dependencies:
       '@tanstack/react-router': 1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/router-core': 1.172.0
       '@tanstack/router-utils': 1.163.0
       '@tanstack/start-client-core': 1.170.40
       '@tanstack/start-fn-stubs': 1.162.0
-      '@tanstack/start-plugin-core': 1.173.1(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(@tanstack/react-router@1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1))
+      '@tanstack/start-plugin-core': 1.173.1(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(@tanstack/react-router@1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0))
       '@tanstack/start-storage-context': 1.167.42
       pathe: 2.0.3
       react: 19.3.1
@@ -3006,22 +2926,22 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  '@tanstack/react-start@1.170.1(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1))':
+  '@tanstack/react-start@1.170.1(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0))':
     dependencies:
       '@tanstack/react-router': 1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/react-start-client': 1.168.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@tanstack/react-start-rsc': 0.1.70(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1))
+      '@tanstack/react-start-rsc': 0.1.70(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0))
       '@tanstack/react-start-server': 1.167.53(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/router-utils': 1.163.0
       '@tanstack/start-client-core': 1.170.40
-      '@tanstack/start-plugin-core': 1.173.1(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(@tanstack/react-router@1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1))
+      '@tanstack/start-plugin-core': 1.173.1(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(@tanstack/react-router@1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0))
       '@tanstack/start-server-core': 1.169.46
       pathe: 2.0.3
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
     optionalDependencies:
       '@rsbuild/core': 2.3.10(@module-federation/runtime-tools@2.9.7)
-      vite: 8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1)
+      vite: 8.4.2(@types/node@26.6.4)(jiti@2.7.0)
     transitivePeerDependencies:
       - '@farmfe/core'
       - '@rspack/core'
@@ -3062,7 +2982,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@tanstack/router-plugin@1.170.1(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(@tanstack/react-router@1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1))':
+  '@tanstack/router-plugin@1.170.1(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(@tanstack/react-router@1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0))':
     dependencies:
       '@babel/core': 7.29.7
       '@babel/template': 7.29.7
@@ -3071,12 +2991,12 @@ snapshots:
       '@tanstack/router-generator': 1.169.1
       '@tanstack/router-utils': 1.163.0
       chokidar: 5.0.0
-      unplugin: 3.7.0(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1))
+      unplugin: 3.7.0(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0))
       zod: 4.6.5
     optionalDependencies:
       '@rsbuild/core': 2.3.10(@module-federation/runtime-tools@2.9.7)
       '@tanstack/react-router': 1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      vite: 8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1)
+      vite: 8.4.2(@types/node@26.6.4)(jiti@2.7.0)
     transitivePeerDependencies:
       - '@farmfe/core'
       - '@rspack/core'
@@ -3109,7 +3029,7 @@ snapshots:
 
   '@tanstack/start-fn-stubs@1.162.0': {}
 
-  '@tanstack/start-plugin-core@1.173.1(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(@tanstack/react-router@1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1))':
+  '@tanstack/start-plugin-core@1.173.1(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(@tanstack/react-router@1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0))':
     dependencies:
       '@babel/code-frame': 7.29.7
       '@babel/core': 7.29.7
@@ -3117,7 +3037,7 @@ snapshots:
       '@jridgewell/remapping': 2.3.5
       '@tanstack/router-core': 1.172.0
       '@tanstack/router-generator': 1.169.1
-      '@tanstack/router-plugin': 1.170.1(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(@tanstack/react-router@1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1))
+      '@tanstack/router-plugin': 1.170.1(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(@tanstack/react-router@1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0))
       '@tanstack/router-utils': 1.163.0
       '@tanstack/start-server-core': 1.169.46
       exsolve: 1.1.3
@@ -3129,12 +3049,12 @@ snapshots:
       srvx: 1.0.10
       tinyglobby: 0.2.17
       ufo: 1.6.4
-      vitefu: 1.1.3(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1))
+      vitefu: 1.1.3(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0))
       xmlbuilder2: 4.0.3
       zod: 4.6.5
     optionalDependencies:
       '@rsbuild/core': 2.3.10(@module-federation/runtime-tools@2.9.7)
-      vite: 8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1)
+      vite: 8.4.2(@types/node@26.6.4)(jiti@2.7.0)
     transitivePeerDependencies:
       - '@farmfe/core'
       - '@rspack/core'
@@ -3263,10 +3183,10 @@ snapshots:
   '@typescript/typescript-win32-x64@7.0.2':
     optional: true
 
-  '@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1))':
+  '@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0))':
     dependencies:
       '@rolldown/pluginutils': 1.1.2
-      vite: 8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1)
+      vite: 8.4.2(@types/node@26.6.4)(jiti@2.7.0)
 
   adm-zip@0.6.1: {}
 
@@ -3363,10 +3283,6 @@ snapshots:
       safer-buffer: 2.1.2
 
   isbot@5.2.2: {}
-
-  isomorphic-ws@5.0.0(ws@8.21.3):
-    dependencies:
-      ws: 8.21.3
 
   isomorphic-ws@5.0.0(ws@8.23.1):
     dependencies:
@@ -3648,7 +3564,7 @@ snapshots:
 
   undici@7.30.1: {}
 
-  unplugin@3.7.0(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1)):
+  unplugin@3.7.0(@rsbuild/core@2.3.10(@module-federation/runtime-tools@2.9.7))(@rspack/core@2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24))(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)):
     dependencies:
       '@jridgewell/remapping': 2.3.5
       '@rolldown/pluginutils': 1.1.2
@@ -3658,7 +3574,7 @@ snapshots:
       '@rsbuild/core': 2.3.10(@module-federation/runtime-tools@2.9.7)
       '@rspack/core': 2.3.7(@module-federation/runtime-tools@2.9.7)(@swc/helpers@0.5.24)
       rolldown: 1.4.0
-      vite: 8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1)
+      vite: 8.4.2(@types/node@26.6.4)(jiti@2.7.0)
 
   update-browserslist-db@1.3.3(browserslist@4.29.3):
     dependencies:
@@ -3670,7 +3586,7 @@ snapshots:
     dependencies:
       react: 19.3.1
 
-  vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1):
+  vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
@@ -3682,11 +3598,10 @@ snapshots:
       fsevents: 2.3.3
       jiti: 2.7.0
       napi-windows-process-start-time: 0.1.0
-      yaml: 2.9.1
 
-  vitefu@1.1.3(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1)):
+  vitefu@1.1.3(vite@8.4.2(@types/node@26.6.4)(jiti@2.7.0)):
     optionalDependencies:
-      vite: 8.4.2(@types/node@26.6.4)(jiti@2.7.0)(yaml@2.9.1)
+      vite: 8.4.2(@types/node@26.6.4)(jiti@2.7.0)
 
   webidl-conversions@3.0.1: {}
 
@@ -3696,8 +3611,6 @@ snapshots:
     dependencies:
       tr46: 0.0.3
       webidl-conversions: 3.0.1
-
-  ws@8.21.3: {}
 
   ws@8.23.1: {}
 
@@ -3709,8 +3622,5 @@ snapshots:
       js-yaml: 4.3.2
 
   yallist@3.1.1: {}
-
-  yaml@2.9.1:
-    optional: true
 
   zod@4.6.5: {}
