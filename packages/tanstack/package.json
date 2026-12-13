@@ -159,7 +159,7 @@
     "@module-federation/runtime": "2.9.7",
     "@module-federation/vite": "1.24.1",
     "@rsbuild/core": "2.3.10",
-    "@rslib/core": "1.0.3",
+    "@rslib/core": "1.1.2",
     "@tanstack/react-start": "1.169.1",
     "@types/node": "26.6.4",
     "@types/react": "19.3.3",
