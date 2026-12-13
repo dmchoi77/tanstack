@@ -23,7 +23,7 @@
   "devDependencies": {
     "@module-federation/rsbuild-plugin": "2.9.7",
     "@module-federation/tanstack": "workspace:*",
-    "@rsbuild/core": "2.2.11",
+    "@rsbuild/core": "2.3.10",
     "@rsbuild/plugin-react": "2.1.1",
     "@types/node": "26.6.4",
     "@types/react": "19.3.3",
