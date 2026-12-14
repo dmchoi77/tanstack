@@ -142,6 +142,11 @@ type RemoteManifest = {
 };
 
 const manifests = new Map<string, ManifestCacheEntry>();
+// Stands in for the page's origin while resolving a relative manifest URL. A scheme of its
+// own keeps a protocol-relative publicPath (`//cdn.example/`) apart from a real `http:` URL.
+const RELATIVE_PROTOCOL = "tanstack-federation-relative:";
+const RELATIVE_HOST = "page";
+const RELATIVE_BASE = `${RELATIVE_PROTOCOL}//${RELATIVE_HOST}/`;
 let adapterResolver: Promise<RemoteStylesheetResolver> | undefined;
 
 /**
@@ -187,15 +192,17 @@ export function createRemoteStylesheetResolver(
   };
 }
 
-/** Deduplicates absolute stylesheet URLs while preserving their first declaration order. */
+/** Deduplicates stylesheet URLs while preserving their first declaration order. */
 export function dedupeRemoteStylesheets(...groups: readonly (readonly string[])[]): string[] {
   return [...new Set(groups.flat())];
 }
 
 /**
  * Lists the stylesheets a remote's manifest declares for an exposed module, as absolute
- * URLs. Return them from a route loader and render them in the route's `head`, so markup
- * a remote rendered on the server is styled before the remote's JavaScript loads.
+ * URLs, or as page-relative ones when the browser reaches the remote through a
+ * root-relative entry such as `/catalog/mf-manifest.json`. Return them from a route loader
+ * and render them in the route's `head`, so markup a remote rendered on the server is
+ * styled before the remote's JavaScript loads.
  *
  * The `remote/Expose` form uses the active Vite or Rsbuild adapter resolver automatically.
  * Pass `resolveRemote` to override it, or use the explicit `(manifestUrl, expose)` form.
@@ -244,12 +251,16 @@ export async function getRemoteStylesheets(
     // "auto" means the assets sit next to the manifest. The browser loads them, so they
     // resolve against the manifest URL the browser uses, not one only a server can reach.
     const publicPath = manifest.metaData?.publicPath;
+    // A root-relative manifest URL, such as a remote the host proxies under its own origin,
+    // has no origin to resolve against, so its stylesheets are linked relative to the page.
     const base = new URL(
       publicPath && publicPath !== "auto" ? publicPath : ".",
-      resolved.publicManifestUrl ?? resolved.manifestUrl,
+      new URL(resolved.publicManifestUrl ?? resolved.manifestUrl, RELATIVE_BASE),
     );
     const { async = [], sync = [] } = exposed.assets?.css ?? {};
-    return dedupeRemoteStylesheets(sync, async).map((asset) => new URL(asset, base).href);
+    return dedupeRemoteStylesheets(sync, async).map((asset) =>
+      stylesheetHref(new URL(asset, base)),
+    );
   } catch (error) {
     try {
       const report = options.onError?.(error);
@@ -259,6 +270,13 @@ export async function getRemoteStylesheets(
     }
     throw error;
   }
+}
+
+/** Writes a stylesheet URL resolved against `RELATIVE_BASE` back as a page-relative link. */
+function stylesheetHref(url: URL): string {
+  if (url.protocol !== RELATIVE_PROTOCOL) return url.href;
+  const path = `${url.pathname}${url.search}${url.hash}`;
+  return url.host === RELATIVE_HOST ? path : `//${url.host}${path}`;
 }
 
 async function loadAdapterResolver(): Promise<RemoteStylesheetResolver> {

@@ -322,7 +322,9 @@ rendering or hydration recovery instead.
   remote module from Rspack's module cache.
 - **`getRemoteStylesheets("remote/Expose", options)`** resolves a configured Vite or
   Rsbuild remote through the adapter and lists the stylesheets its manifest declares,
-  as absolute URLs. A remote's CSS otherwise loads with its JavaScript, after the HTML,
+  as absolute URLs, or as page-relative ones for a remote whose browser entry is
+  root-relative, such as `/catalog/mf-manifest.json` on the host's own origin. A
+  remote's CSS otherwise loads with its JavaScript, after the HTML,
   so the server-rendered markup would be unstyled until then. It works in the browser
   and on the server, reuses a fetched manifest for 30 seconds (`maxAgeMs`), reports
   failures through `onError`, and still rejects when the manifest is unreachable or does
@@ -457,6 +459,9 @@ export const startInstance = createStart(() => ({
   must have run on the host's server by then, which `src/start.ts` ensures.
 - The remote's server checks that calls come from its own origin, so both
   paths send it `Sec-Fetch-Site: same-origin` and the remote's origin as `Origin`.
+  TanStack Start checks `Sec-Fetch-Site` first, so an `origin` allowlist in the remote's
+  `createCsrfMiddleware` options does not apply to calls from the host; its
+  `secFetchSite` option must accept `same-origin`, as the default does.
 - Cookies and authorization headers reach the remote only when the remote's
   `headers` option returns them. It receives the request the host is handling,
   in the browser path and while rendering, so it can send exactly what the

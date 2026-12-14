@@ -866,6 +866,43 @@ test("server remotes fetch manifests internally but link stylesheets from public
   );
 });
 
+test("browser remotes with root-relative entries get page-relative stylesheet links", async () => {
+  const manifest = (publicPath) =>
+    JSON.stringify({
+      exposes: [
+        { assets: { css: { sync: ["static/css/card.css"] } }, name: "Card", path: "./Card" },
+      ],
+      metaData: { publicPath },
+    });
+  const internal = (name, publicPath) =>
+    serve(`/relative/${name}/mf-manifest.json`, manifest(publicPath), "application/json");
+
+  // The browser reaches each remote through a path the host proxies on its own origin.
+  const resolver = createRemoteStylesheetResolver(
+    {
+      auto: `auto@${internal("auto", "auto")}`,
+      rooted: `rooted@${internal("rooted", "/assets/")}`,
+      cdn: `cdn@${internal("cdn", "https://cdn.example.test/cdn/")}`,
+      shared: `shared@${internal("shared", "//cdn.example.test/shared/")}`,
+    },
+    {
+      publicRemotes: {
+        auto: "auto@/auto/mf-manifest.json",
+        rooted: "rooted@/rooted/mf-manifest.json",
+        cdn: "cdn@/cdn/mf-manifest.json",
+        shared: "shared@/shared/mf-manifest.json",
+      },
+    },
+  );
+  const links = (specifier) => getRemoteStylesheets(specifier, { resolveRemote: resolver });
+
+  assert.deepEqual(await links("auto/Card"), ["/auto/static/css/card.css"]);
+  assert.deepEqual(await links("rooted/Card"), ["/assets/static/css/card.css"]);
+  // An absolute or protocol-relative publicPath keeps its own host.
+  assert.deepEqual(await links("cdn/Card"), ["https://cdn.example.test/cdn/static/css/card.css"]);
+  assert.deepEqual(await links("shared/Card"), ["//cdn.example.test/shared/static/css/card.css"]);
+});
+
 test("reports identity resolution failures without hiding them", async () => {
   const errors = [];
   const resolver = createRemoteStylesheetResolver({
