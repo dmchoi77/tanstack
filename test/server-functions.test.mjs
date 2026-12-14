@@ -15,22 +15,21 @@ const {
   remoteServerFunctionBase,
 } = await import(pathToFileURL(join(dist, "server-functions.js")).href);
 
-// Start's own CSRF check, from the TanStack Start the package builds against. Start runs it
-// on every server function call by default.
-const startRequire = createRequire(
-  createRequire(join(root, "packages", "tanstack", "package.json")).resolve(
+// Start's own CSRF check, which Start runs on every server function call by default, from the
+// public entry of the TanStack Start the package builds against. Start's entry is ESM only, so
+// `require.resolve` cannot find it. The test that needs it loads it, so a change in Start's
+// packaging fails that test alone.
+async function loadStartCsrfCheck() {
+  const manifest = createRequire(join(root, "packages", "tanstack", "package.json")).resolve(
     "@tanstack/react-start/package.json",
-  ),
-);
-const startClientCore = startRequire.resolve("@tanstack/start-client-core/package.json");
-const { isCsrfRequestAllowed } = await import(
-  pathToFileURL(
-    join(
-      dirname(startClientCore),
-      JSON.parse(readFileSync(startClientCore, "utf8")).exports["."].import.default,
-    ),
-  ).href
-);
+  );
+  let entry = JSON.parse(readFileSync(manifest, "utf8")).exports?.["."];
+  // Follow the export conditions Node uses for `import`.
+  while (entry && typeof entry === "object") entry = entry.import ?? entry.node ?? entry.default;
+  assert.equal(typeof entry, "string", "TanStack Start's package entry");
+  const { isCsrfRequestAllowed } = await import(pathToFileURL(join(dirname(manifest), entry)).href);
+  return isCsrfRequestAllowed;
+}
 
 const host = "http://host.test";
 const base = remoteServerFunctionBase("catalog");
@@ -352,6 +351,7 @@ test("calls pass Start's CSRF check on a remote behind a TLS-terminating proxy",
   // terminates TLS, so the remote's server builds http URLs, as srvx does without
   // `trustProxy`. Start's CSRF check then rejects a call that presents only the remote's
   // origin.
+  const isCsrfRequestAllowed = await loadStartCsrfCheck();
   const seen = [];
   const server = createServer((request, response) => {
     request.resume();

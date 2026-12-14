@@ -322,8 +322,9 @@ rendering or hydration recovery instead.
   remote module from Rspack's module cache.
 - **`getRemoteStylesheets("remote/Expose", options)`** resolves a configured Vite or
   Rsbuild remote through the adapter and lists the stylesheets its manifest declares,
-  as absolute URLs, or as page-relative ones for a remote whose browser entry is
+  as absolute URLs, or as root-relative ones for a remote whose browser entry is
   root-relative, such as `/catalog/mf-manifest.json` on the host's own origin. A
+  path-relative entry such as `./remoteEntry.js` depends on the page and is rejected. A
   remote's CSS otherwise loads with its JavaScript, after the HTML,
   so the server-rendered markup would be unstyled until then. It works in the browser
   and on the server, reuses a fetched manifest for 30 seconds (`maxAgeMs`), reports
