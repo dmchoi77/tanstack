@@ -256,9 +256,13 @@ async function fetchRemote(
       },
     );
   }
-  // Server-to-server calls carry no browser headers, so they present the remote's origin to
-  // pass its cross-site request check.
+  // Server-to-server calls carry no browser headers, so they present themselves as
+  // same-origin calls to pass the remote's cross-site request check: `forward` accepts only
+  // calls from the host's own pages, and server-rendering calls start on the host's server.
+  // Start checks `Sec-Fetch-Site` first. Its fallback compares `Origin` with the request
+  // URL, which a TLS-terminating proxy in front of the remote turns into `http:`.
   headers.set("origin", origin);
+  headers.set("sec-fetch-site", "same-origin");
 
   const timeoutMs = target.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const timeout = new AbortController();

@@ -447,7 +447,7 @@ export const startInstance = createStart(() => ({
   `origin` over HTTP with TanStack Start's serialization. `createRemoteServerFunctions`
   must have run on the host's server by then, which `src/start.ts` ensures.
 - The remote's server checks that calls come from its own origin, so both
-  paths present the remote's origin to it.
+  paths send it `Sec-Fetch-Site: same-origin` and the remote's origin as `Origin`.
 - Cookies and authorization headers reach the remote only when the remote's
   `headers` option returns them. It receives the request the host is handling,
   in the browser path and while rendering, so it can send exactly what the
