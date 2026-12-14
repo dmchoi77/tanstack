@@ -92,8 +92,15 @@ export type RemoteStylesheetOptions = RemoteFetchOptions & {
 };
 
 export type RemoteStylesheetTarget = {
+  /** The manifest to fetch. On a server, this can be an address only the server reaches. */
   manifestUrl: string;
   expose: string;
+  /**
+   * The same manifest's URL as the browser reaches it, when that differs from
+   * `manifestUrl`. Stylesheet URLs resolve against it instead, so links a server renders
+   * work in the browser. The manifest is still fetched from, and cached by, `manifestUrl`.
+   */
+  publicManifestUrl?: string;
 };
 
 export type RemoteStylesheetResolver = (
@@ -107,6 +114,14 @@ export type RemoteStylesheetResolverOptions = {
    * already a JSON manifest.
    */
   resolveManifestUrl?: (remote: RemoteStylesheetRemoteInfo) => string | Promise<string>;
+  /**
+   * The remotes as the browser loads them, when `remotes` are server addresses the browser
+   * cannot reach. Each remote pairs with the public remote under the same key, otherwise
+   * with the first one its key, name, or alias resolves to, and its stylesheets resolve
+   * against that remote's manifest URL (`publicManifestUrl`). A remote without a public
+   * counterpart resolves against its own manifest URL.
+   */
+  publicRemotes?: RemoteStylesheetRemotes;
 };
 
 export class RemoteStylesheetResolutionError extends Error {
@@ -137,9 +152,17 @@ let adapterResolver: Promise<RemoteStylesheetResolver> | undefined;
  */
 export function createRemoteStylesheetResolver(
   remotes: RemoteStylesheetRemotes = {},
-  { resolveManifestUrl = defaultManifestUrl }: RemoteStylesheetResolverOptions = {},
+  { publicRemotes, resolveManifestUrl = defaultManifestUrl }: RemoteStylesheetResolverOptions = {},
 ): RemoteStylesheetResolver {
-  const configured = normalizeRemoteStylesheetRemotes(remotes);
+  const published = normalizeRemoteStylesheetRemotes(publicRemotes);
+  const configured = normalizeRemoteStylesheetRemotes(remotes).map((remote) => ({
+    ...remote,
+    publicRemote:
+      published.find(({ key }) => key !== undefined && key === remote.key) ??
+      remote.aliases
+        .map((name) => published.find(({ aliases }) => aliases.includes(name)))
+        .find((match) => match !== undefined),
+  }));
 
   return async (specifier) => {
     const { remoteName, expose } = splitRemoteSpecifier(specifier);
@@ -158,7 +181,9 @@ export function createRemoteStylesheetResolver(
         specifier,
       );
     }
-    return { expose, manifestUrl };
+    const publicManifestUrl =
+      remote.publicRemote && (await resolveManifestUrl(remote.publicRemote.info));
+    return publicManifestUrl ? { expose, manifestUrl, publicManifestUrl } : { expose, manifestUrl };
   };
 }
 
@@ -216,11 +241,12 @@ export async function getRemoteStylesheets(
       throw new Error(`${resolved.manifestUrl} does not expose "${resolved.expose}".`);
     }
 
-    // "auto" means the assets sit next to the manifest.
+    // "auto" means the assets sit next to the manifest. The browser loads them, so they
+    // resolve against the manifest URL the browser uses, not one only a server can reach.
     const publicPath = manifest.metaData?.publicPath;
     const base = new URL(
       publicPath && publicPath !== "auto" ? publicPath : ".",
-      resolved.manifestUrl,
+      resolved.publicManifestUrl ?? resolved.manifestUrl,
     );
     const { async = [], sync = [] } = exposed.assets?.css ?? {};
     return dedupeRemoteStylesheets(sync, async).map((asset) => new URL(asset, base).href);
