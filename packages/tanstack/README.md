@@ -322,10 +322,13 @@ rendering or hydration recovery instead.
   remote module from Rspack's module cache.
 - **`getRemoteStylesheets("remote/Expose", options)`** resolves a configured Vite or
   Rsbuild remote through the adapter and lists the stylesheets its manifest declares,
-  as absolute URLs, or as root-relative ones for a remote whose browser entry is
-  root-relative, such as `/catalog/mf-manifest.json` on the host's own origin. A
-  path-relative entry such as `./remoteEntry.js` depends on the page and is rejected. A
-  remote's CSS otherwise loads with its JavaScript, after the HTML,
+  as absolute URLs. For a remote whose browser entry is root-relative, such as
+  `/catalog/mf-manifest.json` on the host's own origin, they are root-relative, or
+  protocol-relative for a `//cdn…` publicPath. The server cannot fetch a root-relative
+  manifest, so rendering such a remote on the server needs an Rsbuild host with absolute
+  `server.remotes`. A path-relative entry such as `./remoteEntry.js` depends on the page
+  and is rejected with `RemoteStylesheetResolutionError`. A remote's CSS otherwise loads
+  with its JavaScript, after the HTML,
   so the server-rendered markup would be unstyled until then. It works in the browser
   and on the server, reuses a fetched manifest for 30 seconds (`maxAgeMs`), reports
   failures through `onError`, and still rejects when the manifest is unreachable or does
@@ -341,12 +344,15 @@ rendering or hydration recovery instead.
   `resolveRemote` option. Without an adapter, such as in a unit test, the `remote/Expose`
   form rejects with `RemoteStylesheetResolutionError` unless `resolveRemote` is passed.
 
-  The browser loads the stylesheets, so their URLs always come from the browser's remote.
-  When an Rsbuild host gives its server other remote URLs (`server.remotes`, such as
-  internal addresses), the server fetches the manifest from its own remote and resolves
-  the stylesheet URLs against the manifest URL of the client remote with the same key,
-  otherwise the same name or alias. A server remote without a client counterpart uses its
-  own URL. A custom resolver does the same with
+  The browser loads the stylesheets, so their URLs come from the browser's remote. When an
+  Rsbuild host gives its server other remote URLs (`server.remotes`, such as internal
+  addresses), the server fetches the manifest from its own remote and resolves the
+  stylesheet URLs against the manifest URL of the client remote that the specifier's
+  remote name resolves to, otherwise the client remote with the same key, name, or alias.
+  When no client remote matches, or its entry gives no URL outside the browser (a
+  `promise` or templated entry, or a path-relative one), the stylesheet URLs come from the
+  server's own remote, as they did before: links to an internal address will not load in
+  the browser, so give such a remote a client counterpart. A custom resolver does the same with
   `createRemoteStylesheetResolver(serverRemotes, { publicRemotes: clientRemotes })`, or by
   returning `publicManifestUrl` next to `manifestUrl`.
 

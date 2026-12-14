@@ -142,13 +142,10 @@ type RemoteManifest = {
 };
 
 const manifests = new Map<string, ManifestCacheEntry>();
-// Stands in for the host's origin while resolving a root-relative manifest URL, such as a
-// remote the host proxies under its own origin. A scheme of its own keeps a
-// protocol-relative publicPath (`//cdn.example/`) apart from a real `http:` URL, and an
-// `.invalid` host cannot be a real server's.
-const ROOT_RELATIVE_PROTOCOL = "tanstack-federation-root:";
-const ROOT_RELATIVE_HOST = "host.invalid";
-const ROOT_RELATIVE_BASE = `${ROOT_RELATIVE_PROTOCOL}//${ROOT_RELATIVE_HOST}/`;
+// A root-relative manifest URL, such as a remote the host proxies under its own origin, has
+// no origin of its own, so its links resolve against this placeholder host. An `.invalid`
+// name cannot be a real server's.
+const PLACEHOLDER_HOST = "host.invalid";
 let adapterResolver: Promise<RemoteStylesheetResolver> | undefined;
 
 /**
@@ -164,6 +161,8 @@ export function createRemoteStylesheetResolver(
   const published = normalizeRemoteStylesheetRemotes(publicRemotes);
   const configured = normalizeRemoteStylesheetRemotes(remotes).map((remote) => ({
     ...remote,
+    // For a specifier the browser does not resolve itself: the browser remote with the same
+    // key, then the same name or alias.
     publicRemote:
       published.find(({ key }) => key !== undefined && key === remote.key) ??
       remote.aliases
@@ -188,17 +187,18 @@ export function createRemoteStylesheetResolver(
         specifier,
       );
     }
-    if (!remote.publicRemote) return { expose, manifestUrl };
+    // The browser loads the specifier from the remote its remote name resolves to there.
+    const publicRemote =
+      published.find(({ aliases }) => aliases.includes(remoteName)) ?? remote.publicRemote;
+    if (!publicRemote) return { expose, manifestUrl };
 
-    // Falling back to the server's URL would link an address only the server can reach.
-    const publicManifestUrl = await resolveManifestUrl(remote.publicRemote.info);
-    if (!publicManifestUrl) {
-      throw new RemoteStylesheetResolutionError(
-        `Could not resolve a manifest URL for the browser's remote "${remote.publicRemote.info.name}".`,
-        specifier,
-      );
-    }
-    return { expose, manifestUrl, publicManifestUrl };
+    // A browser remote known only in the browser, such as a `promise` or templated entry,
+    // gives no URL to link from. Its links then come from the server's URL, as for a server
+    // remote without a browser counterpart.
+    const publicManifestUrl = await resolveManifestUrl(publicRemote.info);
+    return publicManifestUrl && canLinkFrom(publicManifestUrl)
+      ? { expose, manifestUrl, publicManifestUrl }
+      : { expose, manifestUrl };
   };
 }
 
@@ -209,8 +209,8 @@ export function dedupeRemoteStylesheets(...groups: readonly (readonly string[])[
 
 /**
  * Lists the stylesheets a remote's manifest declares for an exposed module, as absolute
- * URLs, or as root-relative ones when the browser reaches the remote through a
- * root-relative entry such as `/catalog/mf-manifest.json`. Return them from a route loader
+ * URLs, or, when the browser reaches the remote through a root-relative entry such as
+ * `/catalog/mf-manifest.json`, as root-relative or protocol-relative ones. Return them from a route loader
  * and render them in the route's `head`, so markup a remote rendered on the server is
  * styled before the remote's JavaScript loads.
  *
@@ -249,6 +249,15 @@ export async function getRemoteStylesheets(
       );
     }
 
+    const linkFrom = resolved.publicManifestUrl || resolved.manifestUrl;
+    if (!canLinkFrom(linkFrom)) {
+      throw new RemoteStylesheetResolutionError(
+        `Cannot link stylesheets from "${linkFrom}": a remote's manifest URL must be absolute ` +
+          `or start with "/". A path-relative one depends on the page that loads it.`,
+        target,
+      );
+    }
+
     const manifest = await fetchManifest(resolved.manifestUrl, options);
     const name = resolved.expose.replace(/^\.\//, "");
     const exposed = manifest.exposes?.find(
@@ -261,13 +270,10 @@ export async function getRemoteStylesheets(
     // "auto" means the assets sit next to the manifest. The browser loads them, so they
     // resolve against the manifest URL the browser uses, not one only a server can reach.
     const publicPath = manifest.metaData?.publicPath;
-    const base = new URL(
-      publicPath && publicPath !== "auto" ? publicPath : ".",
-      linkBaseUrl(resolved.publicManifestUrl || resolved.manifestUrl),
-    );
+    const assetBase = publicPath && publicPath !== "auto" ? publicPath : ".";
     const { async = [], sync = [] } = exposed.assets?.css ?? {};
     return dedupeRemoteStylesheets(sync, async).map((asset) =>
-      stylesheetHref(new URL(asset, base)),
+      stylesheetLink(linkFrom, assetBase, asset),
     );
   } catch (error) {
     try {
@@ -280,32 +286,33 @@ export async function getRemoteStylesheets(
   }
 }
 
-/**
- * The URL stylesheet links resolve against. A root-relative manifest URL, such as
- * `/catalog/mf-manifest.json` for a remote the host proxies under its own origin, has no
- * origin, so its links stay root-relative. A path-relative one, such as
- * `./mf-manifest.json`, depends on the page that loads it, which is unknown here.
- */
-function linkBaseUrl(manifestUrl: string): URL {
+/** Whether links resolve from `url` without the page: an absolute URL, or one starting with `/`. */
+function canLinkFrom(url: string): boolean {
+  if (/^[/\\]/.test(url)) return true;
   try {
-    return new URL(manifestUrl);
+    new URL(url);
+    return true;
   } catch {
-    // Not absolute: only a root-relative or protocol-relative URL resolves without the page.
+    return false;
   }
-  if (!manifestUrl.startsWith("/")) {
-    throw new TypeError(
-      `Cannot link stylesheets for "${manifestUrl}": a remote's manifest URL must be ` +
-        `absolute or start with "/".`,
-    );
-  }
-  return new URL(manifestUrl, ROOT_RELATIVE_BASE);
 }
 
-/** Writes a URL resolved against `ROOT_RELATIVE_BASE` back as a root-relative link. */
-function stylesheetHref(url: URL): string {
-  if (url.protocol !== ROOT_RELATIVE_PROTOCOL) return url.href;
-  const path = `${url.pathname}${url.search}${url.hash}`;
-  if (url.host !== ROOT_RELATIVE_HOST) return `//${url.host}${path}`;
+/**
+ * Resolves a stylesheet the way the browser will. A root-relative manifest URL resolves
+ * against the placeholder host under both `http:` and `https:`. Only a URL that names its
+ * own scheme gives the same result for both, and only a protocol-relative one
+ * (`//cdn.example/`) gives another host; anything else stays root-relative. The `http:`
+ * parser also treats `\` as `/`, as the browser does.
+ */
+function stylesheetLink(manifestUrl: string, publicPath: string, asset: string): string {
+  const resolve = (scheme: string) =>
+    new URL(asset, new URL(publicPath, new URL(manifestUrl, `${scheme}//${PLACEHOLDER_HOST}/`)));
+  const http = resolve("http:");
+  const https = resolve("https:");
+  if (http.href === https.href) return http.href;
+  const path = `${http.pathname}${http.search}${http.hash}`;
+  // Each scheme drops its own default port; the other keeps it.
+  if (http.hostname !== PLACEHOLDER_HOST) return `//${http.port ? http.host : https.host}${path}`;
   // Like URL serialization, keep a path that starts with `//` from reading as a host.
   return path.startsWith("//") ? `/.${path}` : path;
 }
