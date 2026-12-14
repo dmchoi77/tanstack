@@ -337,14 +337,13 @@ rendering or hydration recovery instead.
   `createRemoteStylesheetResolver(remotes, { resolveManifestUrl })` and pass it as the
   `resolveRemote` option. Without an adapter, such as in a unit test, the `remote/Expose`
   form rejects with `RemoteStylesheetResolutionError` unless `resolveRemote` is passed.
-  It also rejects with that error, before fetching anything, when the URL to link from is
-  not an absolute http(s) URL, such as a remote configured with a relative entry.
 
   The browser loads the stylesheets, so their URLs come from the browser's remote. When an
   Rsbuild host gives its server other remote URLs (`server.remotes`, such as internal
   addresses), the server fetches the manifest from its own remote and resolves the
   stylesheet URLs against the manifest URL of the client remote that the specifier's
-  remote name resolves to, otherwise the client remote with the same key, name, or alias.
+  remote name resolves to (by key, then by name or alias), otherwise the client remote
+  with the same key, name, or alias as the server remote.
   The stylesheet URLs come from the server's own remote, as they did before, when no
   client remote matches, or when the client remote has no absolute http(s) manifest URL:
   a `promise` entry, a templated one (`[window.cdn]`), or a relative one. Links to an

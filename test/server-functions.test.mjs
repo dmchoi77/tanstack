@@ -28,6 +28,7 @@ async function loadStartCsrfCheck() {
   while (entry && typeof entry === "object") entry = entry.import ?? entry.node ?? entry.default;
   assert.equal(typeof entry, "string", "TanStack Start's package entry");
   const { isCsrfRequestAllowed } = await import(pathToFileURL(join(dirname(manifest), entry)).href);
+  assert.equal(typeof isCsrfRequestAllowed, "function", "TanStack Start's isCsrfRequestAllowed");
   return isCsrfRequestAllowed;
 }
 
@@ -359,6 +360,7 @@ test("calls pass Start's CSRF check on a remote behind a TLS-terminating proxy",
     const url = `http://${request.headers.host}${request.url}`;
     isCsrfRequestAllowed({}, { request: new Request(url, { headers: request.headers }) }).then(
       (allowed) => response.writeHead(allowed ? 200 : 403).end(),
+      () => response.writeHead(500).end(),
     );
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));

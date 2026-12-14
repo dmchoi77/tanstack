@@ -3,6 +3,7 @@ import { fetchRemoteJson, type RemoteFetchOptions } from "./remote-fetch";
 import type { RemoteErrorCode } from "./remote-errors";
 import {
   normalizeRemoteStylesheetRemotes,
+  type NormalizedRemote,
   type RemoteStylesheetRemoteInfo,
   type RemoteStylesheetRemotes,
 } from "./remote-stylesheet-remotes";
@@ -117,7 +118,8 @@ export type RemoteStylesheetResolverOptions = {
   /**
    * The remotes as the browser loads them, when `remotes` are server addresses the browser
    * cannot reach. A specifier's stylesheets resolve against the manifest URL
-   * (`publicManifestUrl`) of the public remote its remote name resolves to, otherwise of
+   * (`publicManifestUrl`) of the public remote its remote name resolves to (by key, then
+   * by name or alias), otherwise of
    * the public remote under the same key as the matched remote, otherwise of the first one
    * that remote's name or alias resolves to. They resolve against the remote's own manifest
    * URL when no public remote matches, or when the public one has no absolute http(s)
@@ -170,7 +172,7 @@ export function createRemoteStylesheetResolver(
 
   return async (specifier) => {
     const { remoteName, expose } = splitRemoteSpecifier(specifier);
-    const remote = configured.find(({ aliases }) => aliases.includes(remoteName));
+    const remote = findRemote(configured, remoteName);
     if (!remote) {
       throw new RemoteStylesheetResolutionError(
         `No configured remote matches "${remoteName}" in "${specifier}".`,
@@ -186,8 +188,7 @@ export function createRemoteStylesheetResolver(
       );
     }
     // The browser loads the specifier from the remote its remote name resolves to there.
-    const publicRemote =
-      published.find(({ aliases }) => aliases.includes(remoteName)) ?? remote.publicRemote;
+    const publicRemote = findRemote(published, remoteName) ?? remote.publicRemote;
     const publicManifestUrl =
       publicRemote && (await linkableManifestUrl(publicRemote.info, resolveManifestUrl));
     return publicManifestUrl ? { expose, manifestUrl, publicManifestUrl } : { expose, manifestUrl };
@@ -239,15 +240,6 @@ export async function getRemoteStylesheets(
       );
     }
 
-    const linkFrom = resolved.publicManifestUrl || resolved.manifestUrl;
-    if (!httpUrl(linkFrom)) {
-      throw new RemoteStylesheetResolutionError(
-        `Cannot link stylesheets from "${linkFrom}": a remote's manifest URL must be an ` +
-          `absolute http(s) URL.`,
-        target,
-      );
-    }
-
     const manifest = await fetchManifest(resolved.manifestUrl, options);
     const name = resolved.expose.replace(/^\.\//, "");
     const exposed = manifest.exposes?.find(
@@ -260,6 +252,10 @@ export async function getRemoteStylesheets(
     // "auto" means the assets sit next to the manifest. The browser loads them, so they
     // resolve against the manifest URL the browser uses, not one only a server can reach.
     const publicPath = manifest.metaData?.publicPath;
+    const linkFrom =
+      resolved.publicManifestUrl && isLinkable(resolved.publicManifestUrl)
+        ? resolved.publicManifestUrl
+        : resolved.manifestUrl;
     const base = new URL(publicPath && publicPath !== "auto" ? publicPath : ".", linkFrom);
     const { async = [], sync = [] } = exposed.assets?.css ?? {};
     return dedupeRemoteStylesheets(sync, async).map((asset) => new URL(asset, base).href);
@@ -274,38 +270,45 @@ export async function getRemoteStylesheets(
   }
 }
 
-/** Parses an absolute http(s) URL, the only kind a server-rendered link can use as is. */
-function httpUrl(url: string): URL | undefined {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed : undefined;
-  } catch {
-    return undefined;
-  }
+/**
+ * Finds the remote a `remote/Expose` specifier names: by key first, as the bundler maps an
+ * import, then by name or alias.
+ */
+function findRemote<T extends NormalizedRemote>(remotes: T[], remoteName: string): T | undefined {
+  return (
+    remotes.find(({ key }) => key === remoteName) ??
+    remotes.find(({ aliases }) => aliases.includes(remoteName))
+  );
 }
 
 /**
- * The manifest URL of a public remote, when it is one a server can link from. A `promise`
- * entry, a relative one, and a templated one such as `https://cdn.example/[window.v]/…`
- * name a URL only the browser knows, so they give none. Neither does a manifest policy that
- * fails for the public remote.
+ * Whether a server-rendered link can resolve from a public manifest URL: an absolute http(s)
+ * URL. A `promise` entry, a relative one, and a templated one such as
+ * `https://cdn.example/[window.v]/…` name a URL only the browser knows. Module Federation's
+ * templates are bracketed; brackets in the host are an IPv6 address.
  */
+function isLinkable(url: string): boolean {
+  try {
+    const { hash, pathname, protocol, search } = new URL(url);
+    return (
+      (protocol === "http:" || protocol === "https:") && !/[[\]]/.test(pathname + search + hash)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** A public remote's manifest URL, when it is linkable and the manifest policy gives one. */
 async function linkableManifestUrl(
   remote: RemoteStylesheetRemoteInfo,
   resolveManifestUrl: (remote: RemoteStylesheetRemoteInfo) => string | Promise<string>,
 ): Promise<string | undefined> {
-  let url: string;
   try {
-    url = await resolveManifestUrl(remote);
+    const url = await resolveManifestUrl(remote);
+    return url && isLinkable(url) ? url : undefined;
   } catch {
     return undefined;
   }
-  const parsed = url ? httpUrl(url) : undefined;
-  // Module Federation's templates are bracketed. Brackets in the host are an IPv6 address.
-  if (!parsed || /[[\]]/.test(`${parsed.pathname}${parsed.search}${parsed.hash}`)) {
-    return undefined;
-  }
-  return url;
 }
 
 async function loadAdapterResolver(): Promise<RemoteStylesheetResolver> {

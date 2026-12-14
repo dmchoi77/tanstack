@@ -963,25 +963,55 @@ test("a browser remote without an absolute http(s) URL links from the server's r
   ]);
 });
 
-test("a manifest URL that is not absolute is rejected before it is fetched", async () => {
-  for (const entry of ["./remoteEntry.js", "/catalog/remoteEntry.js"]) {
-    const before = requests.length;
-    const reported = [];
-    await assert.rejects(
-      getRemoteStylesheets("catalog/Card", {
-        onError: (error) => void reported.push(error),
-        resolveRemote: createRemoteStylesheetResolver({ catalog: { entry, name: "catalog" } }),
-      }),
-      (error) => {
-        assert.ok(error instanceof RemoteStylesheetResolutionError);
-        assert.equal(error.specifier, "catalog/Card");
-        assert.match(error.message, /must be an absolute http\(s\) URL/);
-        return true;
+test("a specifier names a remote by key before name, as the bundler does", async () => {
+  const internal = serve(
+    "/by-key/mf-manifest.json",
+    JSON.stringify({
+      exposes: [{ assets: { css: { sync: ["card.css"] } }, name: "Card", path: "./Card" }],
+      metaData: { publicPath: "auto" },
+    }),
+    "application/json",
+  );
+  // `a` is named `b`, and `b` is named `c`: `b/Card` imports the remote under the key `b`.
+  const resolver = createRemoteStylesheetResolver(
+    { a: `b@${origin}/elsewhere/mf-manifest.json`, b: `c@${internal}` },
+    {
+      publicRemotes: {
+        a: "b@https://pub-b.example.test/mf-manifest.json",
+        b: "c@https://pub-c.example.test/mf-manifest.json",
       },
-      entry,
+    },
+  );
+  assert.deepEqual(await resolver("b/Card"), {
+    expose: "./Card",
+    manifestUrl: internal,
+    publicManifestUrl: "https://pub-c.example.test/mf-manifest.json",
+  });
+  assert.deepEqual(await getRemoteStylesheets("b/Card", { resolveRemote: resolver }), [
+    "https://pub-c.example.test/card.css",
+  ]);
+});
+
+test("a hand-written public manifest URL that cannot be linked from falls back", async () => {
+  const manifestUrl = serve(
+    "/hand-written/mf-manifest.json",
+    JSON.stringify({
+      exposes: [{ assets: { css: { sync: ["card.css"] } }, name: "Card", path: "./Card" }],
+      metaData: { publicPath: "auto" },
+    }),
+    "application/json",
+  );
+  for (const publicManifestUrl of [
+    "/catalog/mf-manifest.json",
+    "https://cdn.example.test/[window.v]/mf-manifest.json",
+  ]) {
+    assert.deepEqual(
+      await getRemoteStylesheets("catalog/Card", {
+        resolveRemote: () => ({ expose: "./Card", manifestUrl, publicManifestUrl }),
+      }),
+      [`${origin}/hand-written/card.css`],
+      publicManifestUrl,
     );
-    assert.equal(reported.length, 1);
-    assert.equal(requests.length, before, "nothing is fetched");
   }
 });
 
