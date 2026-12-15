@@ -179,7 +179,12 @@ function remoteStylesheetResolverPlugin(
   serverRemotes: ModuleFederationOptions["remotes"],
 ): RsbuildPlugin {
   const clientModuleCode = createRemoteStylesheetResolverModule(clientRemotes);
-  const serverModuleCode = createRemoteStylesheetResolverModule(serverRemotes);
+  // The server fetches manifests from its own remote URLs, which can be internal addresses,
+  // but the browser loads the stylesheets it links, so their URLs come from the client remotes.
+  const serverModuleCode = createRemoteStylesheetResolverModule(
+    serverRemotes,
+    serverRemotes === clientRemotes ? undefined : clientRemotes,
+  );
 
   return {
     name: "tanstack-start-federation-remote-stylesheet-resolver",

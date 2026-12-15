@@ -338,6 +338,15 @@ rendering or hydration recovery instead.
   `resolveRemote` option. Without an adapter, such as in a unit test, the `remote/Expose`
   form rejects with `RemoteStylesheetResolutionError` unless `resolveRemote` is passed.
 
+  When an Rsbuild host gives its server other remote URLs (`server.remotes`), the server
+  fetches the manifest from its own remote but links stylesheets from the client remote
+  the specifier names, since the browser loads them. Without such a client remote, or
+  without an absolute http(s) URL for it (a `promise`, templated, or relative entry),
+  links come from the server's remote as before. Both remotes must serve the same build.
+  A custom resolver can do the same with
+  `createRemoteStylesheetResolver(serverRemotes, { publicRemotes: clientRemotes })`, or by
+  returning `publicManifestUrl` next to `manifestUrl`.
+
 - **`dedupeRemoteStylesheets(...groups)`** removes duplicate stylesheet URLs while
   preserving their first declaration order.
 
@@ -447,7 +456,10 @@ export const startInstance = createStart(() => ({
   `origin` over HTTP with TanStack Start's serialization. `createRemoteServerFunctions`
   must have run on the host's server by then, which `src/start.ts` ensures.
 - The remote's server checks that calls come from its own origin, so both
-  paths present the remote's origin to it.
+  paths send it `Sec-Fetch-Site: same-origin` and the remote's origin as `Origin`.
+  TanStack Start checks `Sec-Fetch-Site` first, so an `origin` allowlist in the remote's
+  `createCsrfMiddleware` options does not apply to calls from the host; its
+  `secFetchSite` option must accept `same-origin`, as the default does.
 - Cookies and authorization headers reach the remote only when the remote's
   `headers` option returns them. It receives the request the host is handling,
   in the browser path and while rendering, so it can send exactly what the

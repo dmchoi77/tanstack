@@ -747,6 +747,269 @@ test("resolves stylesheet manifests from Vite and Rsbuild remote identities", as
   );
 });
 
+test("server remotes fetch manifests internally but link stylesheets from public URLs", async () => {
+  const manifest = (publicPath) =>
+    JSON.stringify({
+      exposes: [
+        {
+          assets: { css: { async: ["static/css/lazy.css"], sync: ["static/css/card.css"] } },
+          name: "Card",
+          path: "./Card",
+        },
+      ],
+      metaData: { publicPath },
+    });
+  // The test server stands in for the internal address only the host's server reaches.
+  const internalAuto = serve(
+    "/internal/auto/mf-manifest.json",
+    manifest("auto"),
+    "application/json",
+  );
+  const internalRooted = serve(
+    "/internal/rooted/mf-manifest.json",
+    manifest("/assets/"),
+    "application/json",
+  );
+  const fetches = (path) => requests.filter((request) => request === path).length;
+
+  const resolver = createRemoteStylesheetResolver(
+    {
+      catalog: `catalog@${internalAuto}`,
+      rooted: { entry: `${origin}/internal/rooted/remoteEntry.js`, name: "rooted" },
+      renamed: `shop@${internalAuto}`,
+      internal_only: `internal_only@${internalAuto}`,
+    },
+    {
+      publicRemotes: {
+        catalog: "catalog@https://catalog.example.test/mf-manifest.json",
+        rooted: { entry: "https://rooted.example.test/app/remoteEntry.js", name: "rooted" },
+        // Keyed differently: `shop/Card` names both remotes by name.
+        storefront: "shop@https://shop.example.test/remote/mf-manifest.json",
+      },
+    },
+  );
+
+  assert.deepEqual(await resolver("catalog/Card"), {
+    expose: "./Card",
+    manifestUrl: internalAuto,
+    publicManifestUrl: "https://catalog.example.test/mf-manifest.json",
+  });
+  assert.deepEqual(await getRemoteStylesheets("catalog/Card", { resolveRemote: resolver }), [
+    "https://catalog.example.test/static/css/card.css",
+    "https://catalog.example.test/static/css/lazy.css",
+  ]);
+  assert.equal(fetches("/internal/auto/mf-manifest.json"), 1);
+
+  // A root-relative publicPath resolves against the public origin too.
+  assert.deepEqual(await getRemoteStylesheets("rooted/Card", { resolveRemote: resolver }), [
+    "https://rooted.example.test/assets/static/css/card.css",
+    "https://rooted.example.test/assets/static/css/lazy.css",
+  ]);
+  assert.equal(fetches("/internal/rooted/mf-manifest.json"), 1);
+  assert.equal(
+    (await resolver("rooted/Card")).manifestUrl,
+    internalRooted,
+    "the manifest is still fetched from the server's remote",
+  );
+
+  assert.deepEqual(await getRemoteStylesheets("shop/Card", { resolveRemote: resolver }), [
+    "https://shop.example.test/remote/static/css/card.css",
+    "https://shop.example.test/remote/static/css/lazy.css",
+  ]);
+
+  // Without a public counterpart, links resolve against the fetched manifest, as before.
+  assert.deepEqual(await resolver("internal_only/Card"), {
+    expose: "./Card",
+    manifestUrl: internalAuto,
+  });
+  assert.deepEqual(await getRemoteStylesheets("internal_only/Card", { resolveRemote: resolver }), [
+    `${origin}/internal/auto/static/css/card.css`,
+    `${origin}/internal/auto/static/css/lazy.css`,
+  ]);
+  // Every lookup above shares one cached fetch of the internal manifest.
+  assert.equal(fetches("/internal/auto/mf-manifest.json"), 1);
+
+  // A custom manifest policy applies to the server and the public remote alike.
+  serve("/internal/custom/custom-manifest.json", manifest("auto"), "application/json");
+  const customResolver = createRemoteStylesheetResolver(
+    { custom: `custom@${origin}/internal/custom/remoteEntry.js` },
+    {
+      publicRemotes: { custom: "custom@https://custom.example.test/remote/remoteEntry.js" },
+      resolveManifestUrl: ({ entry }) => entry.replace(/remoteEntry\.js$/, "custom-manifest.json"),
+    },
+  );
+  assert.deepEqual(await customResolver("custom/Card"), {
+    expose: "./Card",
+    manifestUrl: `${origin}/internal/custom/custom-manifest.json`,
+    publicManifestUrl: "https://custom.example.test/remote/custom-manifest.json",
+  });
+  assert.deepEqual(await getRemoteStylesheets("custom/Card", { resolveRemote: customResolver }), [
+    "https://custom.example.test/remote/static/css/card.css",
+    "https://custom.example.test/remote/static/css/lazy.css",
+  ]);
+
+  // A hand-written resolver can return the public URL directly.
+  assert.deepEqual(
+    await getRemoteStylesheets("any/Card", {
+      resolveRemote: () => ({
+        expose: "./Card",
+        manifestUrl: internalAuto,
+        publicManifestUrl: "https://cdn.example.test/catalog/mf-manifest.json",
+      }),
+    }),
+    [
+      "https://cdn.example.test/catalog/static/css/card.css",
+      "https://cdn.example.test/catalog/static/css/lazy.css",
+    ],
+  );
+});
+
+test("server stylesheet links follow the browser remote the specifier names", async () => {
+  const internal = serve(
+    "/paired/mf-manifest.json",
+    JSON.stringify({
+      exposes: [{ assets: { css: { sync: ["card.css"] } }, name: "Card", path: "./Card" }],
+      metaData: { publicPath: "auto" },
+    }),
+    "application/json",
+  );
+  // The server's key `shop` names the browser's `storefront` remote, but `catalog/Card` loads
+  // from the browser's `catalog` remote.
+  const resolver = createRemoteStylesheetResolver(
+    { shop: `catalog@${internal}` },
+    {
+      publicRemotes: {
+        storefront: "shop@https://shop.example.test/mf-manifest.json",
+        catalog: "catalog@https://catalog.example.test/mf-manifest.json",
+      },
+    },
+  );
+  assert.deepEqual(await getRemoteStylesheets("catalog/Card", { resolveRemote: resolver }), [
+    "https://catalog.example.test/card.css",
+  ]);
+  assert.deepEqual(await getRemoteStylesheets("shop/Card", { resolveRemote: resolver }), [
+    "https://shop.example.test/card.css",
+  ]);
+});
+
+test("a browser remote without an absolute http(s) URL links from the server's remote", async () => {
+  const manifest = (publicPath) =>
+    JSON.stringify({
+      exposes: [
+        { assets: { css: { sync: ["static/css/card.css"] } }, name: "Card", path: "./Card" },
+      ],
+      metaData: { publicPath },
+    });
+  const manifestUrl = serve("/fallback/mf-manifest.json", manifest("auto"), "application/json");
+  const serverLinks = [`${origin}/fallback/static/css/card.css`];
+  const linksFor = (publicRemote, options = {}, url = manifestUrl) =>
+    getRemoteStylesheets("catalog/Card", {
+      resolveRemote: createRemoteStylesheetResolver(
+        { catalog: `catalog@${url}` },
+        { publicRemotes: { catalog: publicRemote }, ...options },
+      ),
+    });
+
+  // Entries whose URL only the browser knows, relative ones, and non-http(s) ones.
+  for (const publicRemote of [
+    "promise new Promise((resolve) => resolve(window.catalog))",
+    "catalog@[window.catalogUrl]/remoteEntry.js",
+    "catalog@https://cdn.example.test/[window.catalogVersion]/remoteEntry.js",
+    "catalog@/catalog/mf-manifest.json",
+    "catalog@//cdn.example.test/catalog/mf-manifest.json",
+    { entry: "./remoteEntry.js", name: "catalog" },
+    { entry: "localhost:3001/remoteEntry.js", name: "catalog" },
+  ]) {
+    assert.deepEqual(await linksFor(publicRemote), serverLinks, JSON.stringify(publicRemote));
+  }
+  // A manifest policy that gives the browser's remote no URL, or fails for it.
+  for (const resolveManifestUrl of [
+    ({ entry }) => (entry.startsWith(origin) ? manifestUrl : ""),
+    ({ entry }) => {
+      if (!entry.startsWith(origin)) throw new TypeError("not a server entry");
+      return manifestUrl;
+    },
+  ]) {
+    assert.deepEqual(
+      await linksFor("catalog@https://catalog.example.test/remoteEntry.js", { resolveManifestUrl }),
+      serverLinks,
+    );
+  }
+  // A hand-written resolver's empty public URL means none was given.
+  assert.deepEqual(
+    await getRemoteStylesheets("catalog/Card", {
+      resolveRemote: () => ({ expose: "./Card", manifestUrl, publicManifestUrl: "" }),
+    }),
+    serverLinks,
+  );
+
+  // A relative browser entry keeps the server manifest's absolute publicPath, as before.
+  const cdnManifest = serve(
+    "/fallback-cdn/mf-manifest.json",
+    manifest("https://cdn.example.test/catalog/"),
+    "application/json",
+  );
+  assert.deepEqual(await linksFor("catalog@/catalog/mf-manifest.json", {}, cdnManifest), [
+    "https://cdn.example.test/catalog/static/css/card.css",
+  ]);
+  // An IPv6 host is an absolute URL, not a template.
+  assert.deepEqual(await linksFor("catalog@http://[::1]:3001/catalog/mf-manifest.json"), [
+    "http://[::1]:3001/catalog/static/css/card.css",
+  ]);
+});
+
+test("a specifier names a remote by key before name, as the bundler does", async () => {
+  const internal = serve(
+    "/by-key/mf-manifest.json",
+    JSON.stringify({
+      exposes: [{ assets: { css: { sync: ["card.css"] } }, name: "Card", path: "./Card" }],
+      metaData: { publicPath: "auto" },
+    }),
+    "application/json",
+  );
+  // `a` is named `b`, and `b` is named `c`: `b/Card` imports the remote under the key `b`.
+  const resolver = createRemoteStylesheetResolver(
+    { a: `b@${origin}/elsewhere/mf-manifest.json`, b: `c@${internal}` },
+    {
+      publicRemotes: {
+        a: "b@https://pub-b.example.test/mf-manifest.json",
+        b: "c@https://pub-c.example.test/mf-manifest.json",
+      },
+    },
+  );
+  assert.deepEqual(await resolver("b/Card"), {
+    expose: "./Card",
+    manifestUrl: internal,
+    publicManifestUrl: "https://pub-c.example.test/mf-manifest.json",
+  });
+  assert.deepEqual(await getRemoteStylesheets("b/Card", { resolveRemote: resolver }), [
+    "https://pub-c.example.test/card.css",
+  ]);
+});
+
+test("a hand-written public manifest URL that cannot be linked from falls back", async () => {
+  const manifestUrl = serve(
+    "/hand-written/mf-manifest.json",
+    JSON.stringify({
+      exposes: [{ assets: { css: { sync: ["card.css"] } }, name: "Card", path: "./Card" }],
+      metaData: { publicPath: "auto" },
+    }),
+    "application/json",
+  );
+  for (const publicManifestUrl of [
+    "/catalog/mf-manifest.json",
+    "https://cdn.example.test/[window.v]/mf-manifest.json",
+  ]) {
+    assert.deepEqual(
+      await getRemoteStylesheets("catalog/Card", {
+        resolveRemote: () => ({ expose: "./Card", manifestUrl, publicManifestUrl }),
+      }),
+      [`${origin}/hand-written/card.css`],
+      publicManifestUrl,
+    );
+  }
+});
+
 test("reports identity resolution failures without hiding them", async () => {
   const errors = [];
   const resolver = createRemoteStylesheetResolver({

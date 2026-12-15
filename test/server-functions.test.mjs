@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { after, before, test } from "node:test";
@@ -12,6 +14,23 @@ const {
   RemoteServerFunctionError,
   remoteServerFunctionBase,
 } = await import(pathToFileURL(join(dist, "server-functions.js")).href);
+
+// Start's own CSRF check, which Start runs on every server function call by default, from the
+// public entry of the TanStack Start the package builds against. Start's entry is ESM only, so
+// `require.resolve` cannot find it. The test that needs it loads it, so a change in Start's
+// packaging fails that test alone.
+async function loadStartCsrfCheck() {
+  const manifest = createRequire(join(root, "packages", "tanstack", "package.json")).resolve(
+    "@tanstack/react-start/package.json",
+  );
+  let entry = JSON.parse(readFileSync(manifest, "utf8")).exports?.["."];
+  // Follow the export conditions Node uses for `import`.
+  while (entry && typeof entry === "object") entry = entry.import ?? entry.node ?? entry.default;
+  assert.equal(typeof entry, "string", "TanStack Start's package entry");
+  const { isCsrfRequestAllowed } = await import(pathToFileURL(join(dirname(manifest), entry)).href);
+  assert.equal(typeof isCsrfRequestAllowed, "function", "TanStack Start's isCsrfRequestAllowed");
+  return isCsrfRequestAllowed;
+}
 
 const host = "http://host.test";
 const base = remoteServerFunctionBase("catalog");
@@ -113,7 +132,11 @@ test("adds the headers the host chooses, with the request it is handling", async
   const { handle } = createRemoteServerFunctions({
     remotes: {
       catalog: {
-        headers: ({ request }) => ({ cookie: request.headers.get("cookie"), origin: "evil" }),
+        headers: ({ request }) => ({
+          cookie: request.headers.get("cookie"),
+          origin: "evil",
+          "sec-fetch-site": "cross-site",
+        }),
         origin: remoteOrigin,
       },
     },
@@ -121,6 +144,11 @@ test("adds the headers the host chooses, with the request it is handling", async
   await handle(call(`${base}fn-2`, { headers: { cookie: "session=host" } }));
   assert.equal(received[0].headers.cookie, "session=host");
   assert.equal(received[0].headers.origin, remoteOrigin, "headers cannot replace the origin");
+  assert.equal(
+    received[0].headers["sec-fetch-site"],
+    "same-origin",
+    "headers cannot replace Sec-Fetch-Site",
+  );
 });
 
 test("rejects calls that do not come from the host's own pages", async () => {
@@ -317,6 +345,61 @@ test("calls from a remote's container use the host's configuration", async () =>
   assert.equal(response.status, 201);
   assert.equal(received[0].url, `${base}fn-7?payload=2`);
   assert.equal(received[0].headers.origin, remoteOrigin);
+});
+
+test("calls pass Start's CSRF check on a remote behind a TLS-terminating proxy", async (t) => {
+  // The host reaches the remote at its public https origin, but a proxy in front of the remote
+  // terminates TLS, so the remote's server builds http URLs, as srvx does without
+  // `trustProxy`. Start's CSRF check then rejects a call that presents only the remote's
+  // origin.
+  const isCsrfRequestAllowed = await loadStartCsrfCheck();
+  const seen = [];
+  const server = createServer((request, response) => {
+    request.resume();
+    seen.push(request.headers["sec-fetch-site"]);
+    const url = `http://${request.headers.host}${request.url}`;
+    isCsrfRequestAllowed({}, { request: new Request(url, { headers: request.headers }) }).then(
+      (allowed) => response.writeHead(allowed ? 200 : 403).end(),
+      () => response.writeHead(500).end(),
+    );
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const origin = `https://127.0.0.1:${server.address().port}`;
+  const networkFetch = globalThis.fetch;
+  const throughProxy = (input, init) => {
+    const url = new URL(input);
+    url.protocol = "http:";
+    return networkFetch(url, init);
+  };
+  const path = `${base}fn-behind-proxy`;
+  try {
+    const originOnly = await throughProxy(new URL(path, origin), { headers: { origin } });
+    assert.equal(originOnly.status, 403, "the remote rejects a call that presents only its origin");
+
+    const { handle } = createRemoteServerFunctions({ remotes: { catalog: { origin } } });
+    // `handle` calls the remote with the global fetch.
+    t.mock.method(globalThis, "fetch", throughProxy);
+    const forwarded = await handle(call(path, { body: "{}", method: "POST" }));
+    t.mock.restoreAll();
+    const rendered = await fetchRemoteServerFunction(
+      "catalog",
+      path,
+      { body: "{}", method: "POST" },
+      throughProxy,
+    );
+    assert.deepEqual(
+      // The browser's call through the host, and the call while the host renders.
+      { forwarded: forwarded.status, rendered: rendered.status },
+      { forwarded: 200, rendered: 200 },
+    );
+    assert.deepEqual(
+      seen,
+      [undefined, "same-origin", "same-origin"],
+      "Node's fetch sends Sec-Fetch-Site",
+    );
+  } finally {
+    server.close();
+  }
 });
 
 test("remotes whose server functions share an ID each reach their own server", async () => {

@@ -233,6 +233,8 @@ test("Vite adapters inject the configured stylesheet resolver", () => {
   const resolved = plugin.resolveId("@module-federation/tanstack/remote-stylesheet-resolver");
   assert.equal(resolved, "\0@module-federation/tanstack/remote-stylesheet-resolver");
   assert.match(plugin.load(resolved), /https:\/\/remote\.example\/mf-manifest\.json/);
+  // Vite has one remote configuration for both environments, so links use it as is.
+  assert.doesNotMatch(plugin.load(resolved), /publicRemotes/);
   // An installed package must stay in Vite's module graph, or the runtime's import of the
   // resolver never reaches this plugin.
   assert.deepEqual(plugin.configEnvironment("ssr"), {
@@ -429,7 +431,81 @@ test("Rsbuild adapters inject the configured stylesheet resolver", () => {
   assert.match(injectedModule(false), /http:\/\/client\/mf-manifest\.json/);
   assert.doesNotMatch(injectedModule(false), /http:\/\/server\/mf-manifest\.json/);
   assert.match(injectedModule(true), /http:\/\/server\/mf-manifest\.json/);
-  assert.doesNotMatch(injectedModule(true), /http:\/\/client\/mf-manifest\.json/);
+  // The server bundle knows the client remotes only to link stylesheets the browser loads.
+  assert.match(injectedModule(true), /publicRemotes/);
+});
+
+/** The stylesheet resolver module an Rsbuild adapter injects into the client or server bundle. */
+function rsbuildStylesheetResolverModule(options, isServer) {
+  const plugin = tanstackStartRsbuildModuleFederation(options).find(
+    ({ name }) => name === "tanstack-start-federation-remote-stylesheet-resolver",
+  );
+  let modifyBundlerChain;
+  plugin.setup({ modifyBundlerChain: (handler) => (modifyBundlerChain = handler) });
+  let replacement;
+  const chain = { plugin: () => ({ use: (value) => (replacement = value) }) };
+  class NormalModuleReplacementPlugin {
+    constructor(_resourceRegExp, newResource) {
+      this.newResource = newResource;
+    }
+  }
+  modifyBundlerChain(chain, { isServer, rspack: { NormalModuleReplacementPlugin } });
+  const resource = { request: "@module-federation/tanstack/remote-stylesheet-resolver" };
+  replacement.newResource(resource);
+  return decodeURIComponent(resource.request.slice("data:text/javascript,".length));
+}
+
+/** Evaluates a generated resolver module against the built runtime. */
+function importStylesheetResolverModule(code) {
+  const runtime = pathToFileURL(join(packageRoot, "dist", "runtime.js")).href;
+  const source = code.replace('"@module-federation/tanstack/runtime"', JSON.stringify(runtime));
+  return import(`data:text/javascript,${encodeURIComponent(source)}`);
+}
+
+test("Rsbuild server stylesheet links use the browser's remote URLs", async () => {
+  const internalManifest = "http://catalog-svc.internal:48204/mf-manifest.json";
+  const publicManifest = "https://catalog.example.test/mf-manifest.json";
+  const options = {
+    federation: { name: "host", remotes: { catalog: `catalog@${publicManifest}` } },
+    server: {
+      remotes: {
+        catalog: `catalog@${internalManifest}`,
+        internal_only: "internal_only@http://internal-only.internal:48205/mf-manifest.json",
+      },
+    },
+  };
+
+  // The server fetches the manifest internally and links stylesheets from the public URL.
+  const server = await importStylesheetResolverModule(
+    rsbuildStylesheetResolverModule(options, true),
+  );
+  assert.deepEqual(await server.resolveRemoteStylesheet("catalog/Card"), {
+    expose: "./Card",
+    manifestUrl: internalManifest,
+    publicManifestUrl: publicManifest,
+  });
+  // A server remote the browser does not load keeps its own manifest URL.
+  assert.deepEqual(await server.resolveRemoteStylesheet("internal_only/Card"), {
+    expose: "./Card",
+    manifestUrl: "http://internal-only.internal:48205/mf-manifest.json",
+  });
+
+  // Server addresses never reach the browser bundle.
+  const clientCode = rsbuildStylesheetResolverModule(options, false);
+  assert.doesNotMatch(clientCode, /\.internal/);
+  const client = await importStylesheetResolverModule(clientCode);
+  assert.deepEqual(await client.resolveRemoteStylesheet("catalog/Card"), {
+    expose: "./Card",
+    manifestUrl: publicManifest,
+  });
+
+  // Without server remotes of its own, the server bundle resolves exactly like the browser.
+  const shared = { federation: options.federation, server: true };
+  assert.equal(
+    rsbuildStylesheetResolverModule(shared, true),
+    rsbuildStylesheetResolverModule(shared, false),
+  );
+  assert.doesNotMatch(rsbuildStylesheetResolverModule(shared, true), /publicRemotes/);
 });
 
 test("Rsbuild host detection honors client and server remote overrides", () => {
