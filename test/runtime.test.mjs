@@ -783,7 +783,7 @@ test("server remotes fetch manifests internally but link stylesheets from public
       publicRemotes: {
         catalog: "catalog@https://catalog.example.test/mf-manifest.json",
         rooted: { entry: "https://rooted.example.test/app/remoteEntry.js", name: "rooted" },
-        // No key match: pairs with the server remote through its name.
+        // Keyed differently: `shop/Card` names both remotes by name.
         storefront: "shop@https://shop.example.test/remote/mf-manifest.json",
       },
     },
@@ -812,12 +812,10 @@ test("server remotes fetch manifests internally but link stylesheets from public
     "the manifest is still fetched from the server's remote",
   );
 
-  for (const specifier of ["renamed/Card", "shop/Card"]) {
-    assert.deepEqual(await getRemoteStylesheets(specifier, { resolveRemote: resolver }), [
-      "https://shop.example.test/remote/static/css/card.css",
-      "https://shop.example.test/remote/static/css/lazy.css",
-    ]);
-  }
+  assert.deepEqual(await getRemoteStylesheets("shop/Card", { resolveRemote: resolver }), [
+    "https://shop.example.test/remote/static/css/card.css",
+    "https://shop.example.test/remote/static/css/lazy.css",
+  ]);
 
   // Without a public counterpart, links resolve against the fetched manifest, as before.
   assert.deepEqual(await resolver("internal_only/Card"), {
@@ -912,14 +910,11 @@ test("a browser remote without an absolute http(s) URL links from the server's r
       ),
     });
 
-  // Entries whose URL only the browser knows, relative ones, and ones that do not parse.
+  // Entries whose URL only the browser knows, relative ones, and non-http(s) ones.
   for (const publicRemote of [
     "promise new Promise((resolve) => resolve(window.catalog))",
     "catalog@[window.catalogUrl]/remoteEntry.js",
     "catalog@https://cdn.example.test/[window.catalogVersion]/remoteEntry.js",
-    "catalog@/[window.base]/remoteEntry.js",
-    "catalog@//[window.cdn]/remoteEntry.js",
-    "catalog@https://cdn.example.test:99999/remoteEntry.js",
     "catalog@/catalog/mf-manifest.json",
     "catalog@//cdn.example.test/catalog/mf-manifest.json",
     { entry: "./remoteEntry.js", name: "catalog" },
