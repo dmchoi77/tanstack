@@ -300,17 +300,32 @@ test("times out CommonJS server-entry responses", async () => {
   );
 });
 
-test("revalidates a Vite SSR entry after maxAgeMs expires", async () => {
-  let requestsForViteEntry = 0;
-  const entry = serve("/revalidate-vite/remoteEntry.ssr.js", () => {
-    requestsForViteEntry += 1;
-    return `
+/** A Vite SSR entry that counts its evaluations, and an endpoint that deploys `v2` of it. */
+function serveViteRemote(path) {
+  let version = "v1";
+  const entry = serve(
+    `${path}/remoteEntry.ssr.js`,
+    () => `
+      globalThis.viteEntryEvaluations = (globalThis.viteEntryEvaluations ?? 0) + 1;
       export async function init() {}
       export async function get() {
-        return () => ({ default: "v${requestsForViteEntry}" });
+        return () => ({ default: "${version}" });
       }
-      `;
-  });
+    `,
+  );
+  const deploy = serve(
+    `${path}/deploy`,
+    () => {
+      version = "v2";
+      return "";
+    },
+    "text/plain",
+  );
+  return { deploy, entry };
+}
+
+test("re-imports a Vite SSR entry after maxAgeMs only when it changed", async () => {
+  const { deploy, entry } = serveViteRemote("/revalidate-vite");
   const outcome = await runInHost(`
     const { createRequire } = await import("node:module");
     const { createInstance } = createRequire(process.cwd() + "/package.json")(
@@ -321,15 +336,81 @@ test("revalidates a Vite SSR entry after maxAgeMs expires", async () => {
       remotes: [{ name: "revalidate_vite_remote", entry: ${JSON.stringify(entry)}, type: "module" }],
       plugins: [loader({ maxAgeMs: 0 })],
     });
-    const first = await host.loadRemote("revalidate_vite_remote/Value");
-    const second = await host.loadRemote("revalidate_vite_remote/Value");
+    const load = () => host.loadRemote("revalidate_vite_remote/Value");
+    const first = await load();
+    // Node cannot unload ES modules: importing an unchanged entry again only adds to the heap.
+    const unchanged = [await load(), await load()];
+    const evaluationsBeforeDeploy = globalThis.viteEntryEvaluations;
+    await fetch(${JSON.stringify(deploy)});
+    const second = await load();
+    const evaluations = globalThis.viteEntryEvaluations;
+    console.log(JSON.stringify({ first, unchanged, evaluationsBeforeDeploy, second, evaluations }));
+  `);
+  assert.deepEqual(outcome, {
+    first: { default: "v1" },
+    unchanged: [{ default: "v1" }, { default: "v1" }],
+    evaluationsBeforeDeploy: 1,
+    second: { default: "v2" },
+    evaluations: 2,
+  });
+});
+
+test("revalidates a Vite remote that Rsbuild registers from its manifest", async () => {
+  const { deploy } = serveViteRemote("/revalidate-vite-manifest");
+  const manifest = serve(
+    "/revalidate-vite-manifest/mf-manifest.json",
+    JSON.stringify({
+      id: "manifest_vite_remote",
+      name: "manifest_vite_remote",
+      metaData: {
+        name: "manifest_vite_remote",
+        type: "app",
+        globalName: "manifest_vite_remote",
+        publicPath: "auto",
+        buildInfo: { buildVersion: "1.0.0", buildName: "manifest_vite_remote" },
+        remoteEntry: { name: "remoteEntry.js", path: "", type: "module" },
+        ssrRemoteEntry: { name: "remoteEntry.ssr.js", path: "", type: "module" },
+        types: { path: "", name: "", zip: "", api: "" },
+      },
+      shared: [],
+      remotes: [],
+      exposes: [
+        {
+          id: "manifest_vite_remote:Value",
+          name: "Value",
+          path: "./Value",
+          assets: { js: { sync: [], async: [] }, css: { sync: [], async: [] } },
+        },
+      ],
+    }),
+    "application/json",
+  );
+  const outcome = await runInHost(`
+    const { createRequire } = await import("node:module");
+    const { createInstance } = createRequire(process.cwd() + "/package.json")(
+      "@module-federation/runtime",
+    );
+    const host = createInstance({
+      name: "manifest_vite_host",
+      // "manifest_vite_remote@…/mf-manifest.json" as Rsbuild registers it: without a type.
+      remotes: [{
+        alias: "manifest_vite_remote",
+        name: "manifest_vite_remote",
+        entry: ${JSON.stringify(manifest)},
+        shareScope: "default",
+      }],
+      plugins: [loader({ maxAgeMs: 0 })],
+    });
+    const first = await host.loadRemote("manifest_vite_remote/Value");
+    // Only the server entry changes; the manifest stays the same.
+    await fetch(${JSON.stringify(deploy)});
+    const second = await host.loadRemote("manifest_vite_remote/Value");
     console.log(JSON.stringify({ first, second }));
   `);
   assert.deepEqual(outcome, {
     first: { default: "v1" },
     second: { default: "v2" },
   });
-  assert.equal(requestsForViteEntry, 2);
 });
 
 test("reports which step failed and keeps the cause", async () => {
