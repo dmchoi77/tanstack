@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.5.0 (2026-12-15)
+
+## What's Changed
+* chore: add Husky pre-commit checks by @dmchoi77 in https://github.com/module-federation/tanstack/pull/31
+* feat: add remote error observability by @dmchoi77 in https://github.com/module-federation/tanstack/pull/30
+* chore: adopt oxlint and oxfmt by @Nsttt in https://github.com/module-federation/tanstack/pull/33
+* feat: add adapter-backed remote stylesheet resolution by @dmchoi77 in https://github.com/module-federation/tanstack/pull/34
+* fix: keep server-only modules out of remote SSR containers by @dmchoi77 in https://github.com/module-federation/tanstack/pull/37
+* docs: defer remote hydration with `<Hydrate>` and use loaded-first in the Vite host by @dmchoi77 in https://github.com/module-federation/tanstack/pull/39
+* fix!: compile remote SSR containers for the browser before the server by @dmchoi77 in https://github.com/module-federation/tanstack/pull/38
+* chore: Configure Renovate by @renovate[bot] in https://github.com/module-federation/tanstack/pull/36
+* chore(deps): update amannn/action-semantic-pull-request action to v6.1.4 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/40
+* chore(deps): update dependency turbo to v2.11.14 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/41
+* chore(deps): update pnpm/action-setup action to v6.1.1 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/44
+* chore(deps): update googleapis/release-please-action action to v5.0.2 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/43
+* fix(deps): update module-federation monorepo to v2.9.7 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/45
+* fix(deps): update react monorepo by @renovate[bot] in https://github.com/module-federation/tanstack/pull/46
+* chore(deps): update dependency oxfmt to v0.82.0 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/52
+* chore(deps): update actions/create-github-app-token action to v3.4.0 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/47
+* chore(deps): update actions/setup-node action to v7.2.0 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/48
+* chore(deps): update dependency @rsbuild/core to v2.3.10 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/49
+* chore(deps): update dependency @vitejs/plugin-react to v6.3.1 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/51
+* chore(deps): update dependency playwright to v1.66.0 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/54
+* chore(deps): update dependency oxlint to v1.97.0 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/53
+* chore(deps): update dependency @rslib/core to v1.1.2 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/50
+* fix(deps): update tanstack-router monorepo by @renovate[bot] in https://github.com/module-federation/tanstack/pull/58
+* chore(deps): update pnpm to v12.29.0 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/56
+* chore(deps): update dependency vite to v8.4.2 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/55
+* fix(deps): update dependency @module-federation/vite to v1.26.0 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/57
+* chore(deps): update dependency node to v26 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/59
+* chore(deps): update googleapis/release-please-action action to v5.0.3 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/65
+* chore(renovate): wait 3 days before opening update PRs by @gioboa in https://github.com/module-federation/tanstack/pull/63
+* fix: keep remote server functions and SSR stylesheets working when servers use different addresses by @dmchoi77 in https://github.com/module-federation/tanstack/pull/66
+
+## New Contributors
+* @renovate[bot] made their first contribution in https://github.com/module-federation/tanstack/pull/36
+
+**Full Changelog**: https://github.com/module-federation/tanstack/compare/0.4.0...0.5.0
+
 ## 0.4.0 (2026-11-23)
 
 ## What's Changed
