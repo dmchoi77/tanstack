@@ -246,8 +246,11 @@ tanstackStartModuleFederation({
 ```
 
 For an Rsbuild host, when `maxAgeMs` expires, the adapter invalidates the
-Module Federation remote container cache. Vite remotes also invalidate the Vite
-SSR entry-loader cache; the option is forwarded to that loader. `strategy` and
+Module Federation remote container cache. A Vite remote is invalidated, along
+with the Vite SSR entry-loader cache, only when its manifest or server entry
+changed: Node cannot unload ES modules, so every loaded version stays in memory
+until the host restarts, and memory grows with remote deploys rather than with
+expirations. The option is also forwarded to that loader. `strategy` and
 `fetchMaxBytes` apply to Vite SSR entries, while `fetchTimeoutMs` applies to
 both Vite and CommonJS server-entry requests. Set either limit to `0` to
 disable it. Concurrent requests for an expired remote share one revalidation

@@ -107,7 +107,7 @@ export default function nodeEntryLoaderPlugin(
   options: NodeEntryLoaderOptions = {},
 ): ModuleFederationRuntimePlugin {
   const revalidationHooks = isRevalidationEnabled(options.maxAgeMs)
-    ? createRevalidationHooks(options.maxAgeMs)
+    ? createRevalidationHooks(options.maxAgeMs, options)
     : {};
 
   return {
@@ -313,6 +313,16 @@ type ViteLoader = {
 
 const viteLoaders = new WeakMap<ModuleFederation, ViteLoader>();
 
+type ViteRemoteVersion = {
+  /** The manifest the remote was resolved from, if any, and the server entry it loaded. */
+  urls: string[];
+  /** Hash of their contents before the load; undefined when they could not be read. */
+  version: string | undefined;
+};
+
+/** Remotes the Vite loader loaded, by host and remote name. Recorded only with `maxAgeMs`. */
+const viteRemoteVersions = new WeakMap<ModuleFederation, Map<string, ViteRemoteVersion>>();
+
 function registerNodeSharedModules(origin: FederationHost) {
   const requires = appRequires();
   const shared: Record<
@@ -396,6 +406,10 @@ async function loadModuleEntry(args: LoadEntryArgs, options: NodeEntryLoaderOpti
   // Shared modules the host loaded since the last remote are aligned too.
   provideHostModules(args.origin, viteLoader.resolvedShared, viteLoader.require);
 
+  // Read before loading, so a deploy in between is seen as a change at the next check.
+  const versionUrls = isRevalidationEnabled(options.maxAgeMs) ? remoteVersionUrls(args) : undefined;
+  const version = versionUrls && (await readRemoteVersion(versionUrls, options));
+
   let remoteEntry: RemoteEntryExports | void;
   try {
     const devEntry = resolveViteDevEntry(entry);
@@ -476,7 +490,56 @@ async function loadModuleEntry(args: LoadEntryArgs, options: NodeEntryLoaderOpti
     reportEntryError(options.onError, error);
     throw error;
   }
+  if (versionUrls) {
+    let versions = viteRemoteVersions.get(args.origin);
+    if (!versions) {
+      versions = new Map();
+      viteRemoteVersions.set(args.origin, versions);
+    }
+    versions.set(name, { urls: versionUrls, version });
+  }
   return remoteEntry;
+}
+
+/**
+ * A manifest remote reaches the loader as the server entry the manifest names, so its
+ * configured entry differs from the loaded one; both identify the deployed version.
+ */
+function remoteVersionUrls({ origin, remoteInfo }: LoadEntryArgs) {
+  const configured = origin.options.remotes.find((remote) => remote.name === remoteInfo.name);
+  const configuredEntry = configured && "entry" in configured ? configured.entry : undefined;
+  return [...new Set([configuredEntry, remoteInfo.entry])].filter(
+    (url): url is string => typeof url === "string" && /^https?:\/\//.test(url),
+  );
+}
+
+/** Hashes the remote's manifest and server entry; undefined when either cannot be fetched. */
+async function readRemoteVersion(urls: string[], options: RemoteFetchOptions) {
+  try {
+    const texts = await Promise.all(urls.map((url) => fetchRemoteText(url, options)));
+    const { createHash } = process.getBuiltinModule("node:crypto") as typeof import("node:crypto");
+    const hash = createHash("sha256");
+    for (const text of texts) hash.update(text).update("\0");
+    return hash.digest("hex");
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Node cannot unload an ES module, so every re-import of a Vite remote stays in memory.
+ * Re-import it only when its manifest or server entry changed since it was loaded.
+ * The Vite loader's own `maxAgeMs` hooks compare only the manifest and skip remotes declared
+ * by their `.ssr.js` entry, so they are not used.
+ */
+async function isViteRemoteUnchanged(
+  origin: ModuleFederation,
+  remoteName: string,
+  options: RemoteFetchOptions,
+) {
+  const loaded = viteRemoteVersions.get(origin)?.get(remoteName);
+  if (loaded?.version === undefined) return false;
+  return (await readRemoteVersion(loaded.urls, options)) === loaded.version;
 }
 
 type ViteModuleRunner = { import<T>(url: string): Promise<T> };
@@ -624,7 +687,7 @@ function isRevalidationEnabled(maxAgeMs: number | undefined): maxAgeMs is number
   return typeof maxAgeMs === "number" && Number.isFinite(maxAgeMs) && maxAgeMs >= 0;
 }
 
-function createRevalidationHooks(maxAgeMs: number) {
+function createRevalidationHooks(maxAgeMs: number, fetchOptions: RemoteFetchOptions) {
   const lastLoadedAtByOrigin = new WeakMap<ModuleFederation, Map<string, number>>();
   // Re-registration is synchronous, but loading and evaluating the new entry is not. Keep a
   // per-remote barrier so concurrent expired requests share that asynchronous revalidation.
@@ -652,11 +715,21 @@ function createRevalidationHooks(maxAgeMs: number) {
         lastLoadedAt.delete(remote.name);
         const nextRevalidation = createPendingRevalidation();
         pendingRevalidations.set(remote.name, nextRevalidation);
-        try {
-          invalidateRemote(origin, remote);
-        } catch (error) {
-          pendingRevalidations.delete(remote.name);
+        const settle = () => {
+          if (pendingRevalidations.get(remote.name) === nextRevalidation) {
+            pendingRevalidations.delete(remote.name);
+          }
           nextRevalidation.resolve();
+        };
+        try {
+          if (await isViteRemoteUnchanged(origin, remote.name, fetchOptions)) {
+            lastLoadedAt.set(remote.name, Date.now());
+            settle();
+          } else {
+            invalidateRemote(origin, remote);
+          }
+        } catch (error) {
+          settle();
           throw error;
         }
       }
@@ -720,8 +793,10 @@ function invalidateRemote(
   origin: ModuleFederation,
   remote: ModuleFederation["options"]["remotes"][number],
 ) {
+  // Decided by the loader that loaded the remote, not its declared type: Rsbuild registers
+  // `name@…/mf-manifest.json` remotes as `global`, even when the manifest names an ES module.
   if (
-    (remote.type === "module" || remote.type === "esm") &&
+    viteRemoteVersions.get(origin)?.delete(remote.name) &&
     "entry" in remote &&
     typeof remote.entry === "string"
   ) {
