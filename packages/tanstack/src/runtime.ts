@@ -26,6 +26,9 @@ export type LazyRemoteComponent<T extends ComponentType<any>> = ComponentType<Co
   /**
    * Loads the remote now and resolves with its module. Shares attempts, failures, and
    * `retryAfterMs` with rendering, so a loader and a render never load the remote twice.
+   *
+   * On a server, it also picks up a remote that was refreshed since, and keeps the loaded
+   * one if the refresh fails.
    */
   preload(): Promise<{ default: T }>;
 };
@@ -56,6 +59,7 @@ export function lazyRemote<T extends ComponentType<any>>(
   let loaded: { default: T } | undefined;
   let failedAt: number | undefined;
   let current: { Lazy: ComponentType<any>; promise: Promise<{ default: T }> } | undefined;
+  let refreshing: Promise<{ default: T }> | undefined;
 
   const attempt = () => {
     // React renders again right after a load fails, to report the error. Waiting before a
@@ -75,11 +79,34 @@ export function lazyRemote<T extends ComponentType<any>>(
     return current;
   };
 
+  // `import()` answers from the module cache unless the adapter refreshed the remote.
+  const refresh = (previous: { default: T }) => {
+    if (failedAt !== undefined && Date.now() - failedAt < retryAfterMs) {
+      return Promise.resolve(previous);
+    }
+    failedAt = undefined;
+    refreshing ??= load()
+      .then(
+        (module) => (loaded = module),
+        (error: unknown) => {
+          failedAt = Date.now();
+          console.error("A remote could not be refreshed. Its loaded version stays in use.", error);
+          return previous;
+        },
+      )
+      .finally(() => (refreshing = undefined));
+    return refreshing;
+  };
+
   function RemoteComponent(props: ComponentProps<T>) {
     // Once loaded, render the module itself: a new React.lazy would suspend once more.
     return createElement(loaded ? loaded.default : attempt().Lazy, props);
   }
-  RemoteComponent.preload = () => (loaded ? Promise.resolve(loaded) : attempt().promise);
+  RemoteComponent.preload = () => {
+    if (!loaded) return attempt().promise;
+    // A browser keeps the version its page rendered with, and the component's state.
+    return typeof window === "undefined" ? refresh(loaded) : Promise.resolve(loaded);
+  };
   return RemoteComponent;
 }
 
