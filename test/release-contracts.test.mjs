@@ -10,7 +10,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { createRequire } from "node:module";
+import Module, { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -598,6 +598,106 @@ test("Rsbuild hosts can load a remote again after it failed", () => {
       file,
     );
   }
+});
+
+test("Rsbuild SSR hosts with maxAgeMs refresh the remotes their imports loaded", async (t) => {
+  const refreshPlugins = (server) =>
+    tanstackStartRsbuildModuleFederation({ federation: rsbuildHost, server }).filter(
+      ({ name }) => name === "tanstack-start-federation-remote-refresh",
+    );
+  assert.equal(refreshPlugins(false).length, 0);
+  assert.equal(refreshPlugins(true).length, 0);
+  const maxAgeMs = 50;
+  const [plugin] = refreshPlugins({ ssrEntryLoader: { maxAgeMs } });
+  let transform;
+  plugin.setup({ transform: (options, handler) => (transform = { handler, options }) });
+  // A browser keeps the version its page rendered with.
+  assert.deepEqual(transform.options.environments, ["ssr"]);
+
+  const runtimeRoot = findPackageRoot(
+    createRequire(packageRequire.resolve("@module-federation/rsbuild-plugin")).resolve(
+      "@module-federation/webpack-bundler-runtime",
+    ),
+  );
+  const patch = (file) => {
+    const path = join(runtimeRoot, "dist", file);
+    assert.ok(transform.options.test.test(path), file);
+    const code = readFileSync(path, "utf8");
+    const patched = transform.handler({ code });
+    assert.notEqual(patched, code, file);
+    assert.equal(patched.split("\n").length, code.split("\n").length, `${file} keeps its lines`);
+    return { path, patched };
+  };
+  patch("remotes.js");
+  assert.equal(transform.handler({ code: "if (data.p) return;" }), "if (data.p) return;");
+
+  // Run the patched runtime the way a server bundle does: load the chunk, then require.
+  const { path, patched } = patch("remotes.cjs");
+  const runtime = new Module(path);
+  runtime.filename = path;
+  runtime.paths = Module._nodeModulePaths(dirname(path));
+  runtime._compile(patched, path);
+
+  let version = "v1";
+  let loads = 0;
+  let sharingInits = 0;
+  const instance = {
+    options: { shareStrategy: "version-first" },
+    sharedHandler: { initializeSharing: () => sharingInits++ },
+    async loadRemote(id) {
+      loads++;
+      const loaded = version;
+      if (loaded === "offline") throw new Error("remote offline");
+      return () => `${id} ${loaded}`;
+    },
+  };
+  const webpackRequire = (id) => {
+    const module = (webpackRequire.c[id] ??= { exports: {} });
+    if (!module.loaded) {
+      module.loaded = true;
+      webpackRequire.m[id](module);
+    }
+    return module.exports;
+  };
+  Object.assign(webpackRequire, {
+    c: {},
+    federation: { instance },
+    m: {},
+    o: (object, key) => Object.hasOwn(object, key),
+  });
+  const options = {
+    chunkId: "chunk",
+    chunkMapping: { chunk: ["card"] },
+    idToExternalAndNameMapping: { card: ["default", "./Card", "external"] },
+    idToRemoteMap: { card: [{ externalType: "script", name: "remote" }] },
+    webpackRequire,
+  };
+  const importCard = async () => {
+    const promises = [];
+    runtime.exports.remotes({ ...options, promises });
+    await Promise.all(promises);
+    return webpackRequire("card");
+  };
+
+  assert.equal(await importCard(), "remote/Card v1");
+  version = "v2";
+  assert.deepEqual(await Promise.all([importCard(), importCard()]), [
+    "remote/Card v2",
+    "remote/Card v2",
+  ]);
+  assert.equal(loads, 2, "concurrent imports share one load");
+
+  // An outage keeps the loaded version, and is not retried before maxAgeMs.
+  const { mock } = t.mock.method(console, "error", () => {});
+  version = "offline";
+  assert.equal(await importCard(), "remote/Card v2");
+  assert.match(mock.calls[0].arguments[1].message, /^remote offline/);
+  version = "v3";
+  assert.equal(await importCard(), "remote/Card v2");
+  assert.equal(loads, 3);
+  await new Promise((resolve) => setTimeout(resolve, maxAgeMs + 10));
+  assert.equal(await importCard(), "remote/Card v3");
+  assert.equal(sharingInits, 1, "a refresh does not initialize every remote's shares again");
 });
 
 test("Rsbuild SSR remotes ship a Node container with the browser assets", async () => {
