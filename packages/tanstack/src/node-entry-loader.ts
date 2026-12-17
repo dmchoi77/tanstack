@@ -727,6 +727,12 @@ function invalidateRemote(
   ) {
     viteLoaders.get(origin)?.revalidate?.(remote.entry);
   }
+  // The runtime looks for the remote's previous federation instance by the manifest's build
+  // version, which a server container's instance does not carry. The new container would
+  // reuse that instance, and load its chunks from disk instead of over HTTP. Without a build
+  // version, the runtime finds and removes the instance by name.
+  const loaded = origin.moduleCache.get(remote.name)?.remoteInfo;
+  if (loaded?.type === "commonjs-module") delete loaded.buildVersion;
   origin.registerRemotes([{ ...remote }], { force: true });
 }
 

@@ -23,7 +23,7 @@ const {
 } = await import(pathToFileURL(join(dist, "runtime.js")).href);
 // The React copy the runtime resolves.
 const packageRequire = createRequire(join(root, "packages", "tanstack", "package.json"));
-const { createInstance } = packageRequire("@module-federation/runtime");
+const { createInstance, init } = packageRequire("@module-federation/runtime");
 const { createElement, Suspense } = packageRequire("react");
 const { renderToPipeableStream, renderToString } = packageRequire("react-dom/server");
 const { prerenderToNodeStream } = packageRequire("react-dom/static");
@@ -116,6 +116,65 @@ test("revalidates a CommonJS server entry after maxAgeMs expires", async () => {
     requests.filter((request) => request === "/revalidate/remoteEntry.ssr.cjs").length,
     2,
   );
+});
+
+test("a revalidated CommonJS container gets its own federation instance", async () => {
+  let version = "v1";
+  // Like a built container: it creates a federation instance while it is evaluated, with a
+  // plugin that teaches this evaluation's bundler runtime to load chunks over HTTP.
+  serve(
+    "/revalidate-instance/remoteEntry.ssr.cjs",
+    () => `
+      let loadsChunks = false;
+      globalThis.initFederation({
+        name: "instance_remote",
+        id: "instance_remote:local",
+        remotes: [],
+        plugins: [
+          { name: "chunk-loading", beforeInit: (args) => ((loadsChunks = true), args) },
+        ],
+      });
+      module.exports = {
+        init() {},
+        async get() {
+          if (!loadsChunks) throw new Error("chunk loading is not set up");
+          return () => ({ default: "${version}" });
+        },
+      };
+    `,
+  );
+  const manifest = serve("/revalidate-instance/mf-manifest.json", () =>
+    JSON.stringify({
+      id: "instance_remote",
+      name: "instance_remote",
+      metaData: {
+        name: "instance_remote",
+        type: "app",
+        buildInfo: { buildVersion: "UNKNOWN", buildName: "instance_remote" },
+        globalName: "instance_remote",
+        publicPath: "auto",
+        remoteEntry: { name: "remoteEntry.js", path: "", type: "global" },
+        ssrRemoteEntry: { name: "remoteEntry.ssr.cjs", path: "", type: "commonjs-module" },
+      },
+      exposes: [],
+      remotes: [],
+      shared: [],
+    }),
+  );
+  const host = createInstance({
+    name: "instance_host",
+    remotes: [{ name: "instance_remote", entry: manifest }],
+    plugins: [nodeEntryLoader({ maxAgeMs: 0 })],
+  });
+
+  globalThis.initFederation = init;
+  try {
+    assert.deepEqual(await host.loadRemote("instance_remote/Value"), { default: "v1" });
+    version = "v2";
+    assert.deepEqual(await host.loadRemote("instance_remote/Value"), { default: "v2" });
+  } finally {
+    delete globalThis.initFederation;
+  }
 });
 
 test("measures maxAgeMs from the remote entry load, not the last expose request", async () => {
@@ -1230,7 +1289,45 @@ test("lazyRemote.preload lets a streaming server render the remote inline, also 
   assert.doesNotMatch(recovered, hiddenSegment);
   assert.match(recovered, /<h1>host<\/h1><!--\$--><p>card recovered<\/p><!--\/\$-->/);
 
-  // A loaded remote resolves preload without loading again.
-  assert.equal((await RemoteCard.preload()).default, Card);
-  assert.equal(loads, 2);
+  // In a browser, a loaded remote resolves preload without loading again.
+  globalThis.window = {};
+  try {
+    assert.equal((await RemoteCard.preload()).default, Card);
+    assert.equal(loads, 2);
+  } finally {
+    delete globalThis.window;
+  }
+});
+
+test("lazyRemote.preload refreshes a loaded remote on a server, and keeps it during an outage", async (t) => {
+  let version = "v1";
+  let loads = 0;
+  const RemoteCard = lazyRemote(
+    async () => {
+      loads++;
+      const loaded = version;
+      if (loaded === "offline") throw new Error("remote offline");
+      return { default: () => createElement("p", null, loaded) };
+    },
+    { retryAfterMs: 50 },
+  );
+  const request = async () => {
+    await RemoteCard.preload();
+    return renderToString(createElement(RemoteCard));
+  };
+
+  assert.equal(await request(), "<p>v1</p>");
+  version = "v2";
+  assert.deepEqual(await Promise.all([request(), request()]), ["<p>v2</p>", "<p>v2</p>"]);
+  assert.equal(loads, 2, "concurrent preloads share one load");
+
+  const { mock } = t.mock.method(console, "error", () => {});
+  version = "offline";
+  assert.equal(await request(), "<p>v2</p>");
+  assert.equal(mock.calls[0].arguments[1].message, "remote offline");
+  version = "v3";
+  assert.equal(await request(), "<p>v2</p>");
+  assert.equal(loads, 3, "a failed refresh waits for retryAfterMs");
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(await request(), "<p>v3</p>");
 });

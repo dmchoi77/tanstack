@@ -79,7 +79,10 @@ tanstackStartModuleFederation({
 Vite's `maxAgeMs` revalidation is version-aware when the remote is resolved
 from an `mf-manifest.json`. Convention-resolved or direct server-entry URLs do
 not provide a remote version; use a manifest URL or call the Vite loader's
-explicit `revalidate()` when those URLs must be refreshed.
+explicit `revalidate()` when those URLs must be refreshed. Only `loadRemote()`
+picks up the new version: on a Vite host, `import("remote/Expose")` is an ES
+module that Node evaluates once, so it keeps the first version, also in
+`lazyRemote`.
 
 The wrapper omits the global Module Federation `target` option. TanStack
 Start's client and SSR environments need `@module-federation/vite` to select
@@ -253,6 +256,11 @@ both Vite and CommonJS server-entry requests. Set either limit to `0` to
 disable it. Concurrent requests for an expired remote share one revalidation
 request on this adapter path.
 
+On the server, `loadRemote()`, `import("remote/Expose")`, and `lazyRemote`'s
+`preload()` pick up the new version; a static `import` keeps the first one. When
+a refresh fails, `import()` logs the error and keeps its loaded version for
+another `maxAgeMs`.
+
 Revalidation makes subsequent loads use the new remote entry and exposed
 modules, but does not safely replace already loaded process-level shared
 singletons such as React. Restart the host process after changing a shared
@@ -316,7 +324,8 @@ rendering or hydration recovery instead.
   starts, and the first after a remote recovers. Once `preload()` resolves, the
   component renders the module directly. `preload()` shares load attempts,
   failures, and `retryAfterMs` with rendering, so a loader and a render never
-  load a remote twice. This retry policy does not make an SSR error boundary render
+  load a remote twice. On a server, it also picks up a version that `maxAgeMs`
+  refreshed. This retry policy does not make an SSR error boundary render
   its fallback. The import itself loads again after a failure too: `@module-federation/vite`
   1.23.3+ retries failed server loads, and the Rsbuild adapter removes a failed
   remote module from Rspack's module cache.
