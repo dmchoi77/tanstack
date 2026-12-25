@@ -216,6 +216,125 @@ test("single-flights concurrent remote revalidation requests", async () => {
   }
 });
 
+/**
+ * A CommonJS container that counts its evaluations. `init` runs at its initialization, and
+ * `gate` holds back its expose factories.
+ */
+function serveCommonJsRemote(path) {
+  const remote = { evaluations: 0, gate: undefined, init: undefined, version: "v1" };
+  globalThis[`remote:${path}`] = remote;
+  remote.entry = serve(
+    path,
+    () => `
+      const remote = globalThis[${JSON.stringify(`remote:${path}`)}];
+      remote.evaluations++;
+      module.exports.remote = {
+        init() {
+          remote.init?.();
+        },
+        async get() {
+          await remote.gate;
+          return () => ({ default: "${remote.version}" });
+        },
+      };
+    `,
+  );
+  return remote;
+}
+
+function commonJsHost(name, remotes, maxAgeMs) {
+  return createInstance({
+    name,
+    remotes: Object.entries(remotes).map(([remoteName, { entry }]) => ({
+      name: remoteName,
+      entry,
+      entryGlobalName: "remote",
+      type: "commonjs-module",
+    })),
+    plugins: [nodeEntryLoader({ maxAgeMs })],
+  });
+}
+
+test("re-evaluates this adapter's CommonJS containers after maxAgeMs only when they changed", async () => {
+  const path = "/revalidate-unchanged/remoteEntry.ssr.cjs";
+  const container = serveCommonJsRemote(path);
+  // Other containers may name their chunks without a content hash.
+  const other = serveCommonJsRemote("/revalidate-unchanged/remoteEntry.cjs");
+  const host = commonJsHost(
+    "unchanged_revalidate_host",
+    { unchanged_container: container, unchanged_other: other },
+    0,
+  );
+  const load = async (remote) => (await host.loadRemote(`${remote}/Value`)).default;
+
+  for (let index = 0; index < 3; index++) {
+    assert.deepEqual(
+      [await load("unchanged_container"), await load("unchanged_other")],
+      ["v1", "v1"],
+    );
+  }
+  // A static import keeps the first container's modules; a second one would split their state.
+  assert.deepEqual([container.evaluations, other.evaluations], [1, 3]);
+
+  const file = files.get(path);
+  files.delete(path);
+  assert.equal(await load("unchanged_container"), "v1");
+  files.set(path, file);
+  container.version = "v2";
+  assert.equal(await load("unchanged_container"), "v2");
+  assert.equal(container.evaluations, 2);
+  // One read per expiry: the reload evaluates what the check fetched.
+  assert.equal(requests.filter((request) => request === path).length, 5);
+});
+
+test("a load that began before an expiry leaves the remote's revalidation pending", async () => {
+  const originalNow = Date.now;
+  let now = 0;
+  Date.now = () => now;
+  try {
+    const path = "/revalidate-race/remoteEntry.ssr.cjs";
+    const container = serveCommonJsRemote(path);
+    files.get(path).delayMs = 50;
+    const host = commonJsHost("race_revalidate_host", { race_container: container }, 100);
+    const load = async () => (await host.loadRemote("race_container/Value")).default;
+    assert.equal(await load(), "v1");
+
+    let release;
+    container.gate = new Promise((resolve) => (release = resolve));
+    now = 50;
+    const early = load();
+    container.version = "v2";
+    now = 100;
+    const expired = load();
+    // The check is reading the deployed entry.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    container.gate = undefined;
+    release();
+    assert.equal(await early, "v1");
+    // Otherwise this would load the container the check is about to replace.
+    const later = load();
+    assert.deepEqual([await expired, await later], ["v2", "v2"]);
+    assert.equal(container.evaluations, 2);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("reloads a container that loads remotes of its own at every expiry", async () => {
+  const container = serveCommonJsRemote("/revalidate-nested/remoteEntry.ssr.cjs");
+  // The container's own federation instance, as its runtime creates it.
+  container.init = () =>
+    createInstance({
+      name: "nested_container",
+      remotes: [{ name: "child", entry: `${origin}/child/remoteEntry.ssr.cjs` }],
+    });
+  const host = commonJsHost("nested_revalidate_host", { nested_container: container }, 0);
+
+  for (let index = 0; index < 3; index++) await host.loadRemote("nested_container/Value");
+  // Its own remotes would otherwise keep their first versions.
+  assert.equal(container.evaluations, 3);
+});
+
 test("allows disabling the CommonJS entry timeout", async () => {
   const entry = serve(
     "/timeout/remoteEntry.ssr.cjs",
@@ -353,6 +472,76 @@ test("re-imports a Vite SSR entry after maxAgeMs only when it changed", async ()
     second: { default: "v2" },
     evaluations: 2,
   });
+});
+
+test("re-imports a Vite remote declared by its remoteEntry.js at every expiry", async () => {
+  const { deploy } = serveViteRemote("/revalidate-vite-browser-entry");
+  // The loader finds remoteEntry.ssr.js next to it, so a deploy can leave this file unchanged.
+  const entry = serve("/revalidate-vite-browser-entry/remoteEntry.js", "export {};");
+  const outcome = await runInHost(`
+    const { createRequire } = await import("node:module");
+    const { createInstance } = createRequire(process.cwd() + "/package.json")(
+      "@module-federation/runtime",
+    );
+    const host = createInstance({
+      name: "browser_entry_vite_host",
+      remotes: [{ name: "browser_entry_vite_remote", entry: ${JSON.stringify(entry)}, type: "module" }],
+      plugins: [loader({ maxAgeMs: 0 })],
+    });
+    const first = await host.loadRemote("browser_entry_vite_remote/Value");
+    await fetch(${JSON.stringify(deploy)});
+    const second = await host.loadRemote("browser_entry_vite_remote/Value");
+    console.log(JSON.stringify({ first, second }));
+  `);
+  assert.deepEqual(outcome, {
+    first: { default: "v1" },
+    second: { default: "v2" },
+  });
+});
+
+test("reads an expired Vite remote once, and keeps it while it is unreachable", async () => {
+  const path = "/revalidate-vite-reads";
+  const { deploy, entry } = serveViteRemote(path);
+  const outage = serve(
+    `${path}/outage`,
+    () => {
+      files.delete(`${path}/remoteEntry.ssr.js`);
+      return "";
+    },
+    "text/plain",
+  );
+  const outcome = await runInHost(`
+    const { createRequire } = await import("node:module");
+    const { createInstance } = createRequire(process.cwd() + "/package.json")(
+      "@module-federation/runtime",
+    );
+    const host = createInstance({
+      name: "reads_vite_host",
+      remotes: [{ name: "reads_vite_remote", entry: ${JSON.stringify(entry)}, type: "module" }],
+      plugins: [loader({ maxAgeMs: 0 })],
+    });
+    const load = () => host.loadRemote("reads_vite_remote/Value");
+    await load();
+    await fetch(${JSON.stringify(deploy)});
+    const deployed = await load();
+    await fetch(${JSON.stringify(outage)});
+    const unreachable = await load();
+    console.log(JSON.stringify({ deployed, unreachable }));
+  `);
+  const remoteRequests = requests.filter((request) => request.startsWith(path));
+  const entryRequests = (from, to) =>
+    remoteRequests
+      .slice(
+        remoteRequests.indexOf(`${path}/${from}`),
+        to && remoteRequests.indexOf(`${path}/${to}`),
+      )
+      .filter((request) => request === `${path}/remoteEntry.ssr.js`).length;
+  assert.deepEqual(outcome, {
+    deployed: { default: "v2" },
+    unreachable: { default: "v2" },
+  });
+  // The check at expiry reads the entry, and the loader fetches it: one read, not two.
+  assert.deepEqual([entryRequests("deploy", "outage"), entryRequests("outage")], [2, 1]);
 });
 
 test("revalidates a Vite remote that Rsbuild registers from its manifest", async () => {

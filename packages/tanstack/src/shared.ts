@@ -5,6 +5,12 @@ export const tanstackStartSharedPackages = [
   "@tanstack/router-core",
 ] as const;
 
+// The server container sits next to the manifest, like a Vite remote's SSR entry. Hosts
+// resolve its chunks from either the container URL (Module Federation's Node runtime) or
+// the manifest URL (`@module-federation/vite`), so both must share a directory. The
+// extension says the container is CommonJS.
+export const SERVER_CONTAINER_FILENAME = "remoteEntry.ssr.cjs";
+
 export const defaultShared = {
   react: { singleton: true },
   "react-dom": { singleton: true },

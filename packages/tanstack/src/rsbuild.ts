@@ -14,7 +14,13 @@ import {
   SERVER_CONTAINER_RPC,
   SERVER_FN_BASE_DEFINE,
 } from "./server-container";
-import { defaultShared, eagerShared, resolveShared, tanstackStartSharedPackages } from "./shared";
+import {
+  defaultShared,
+  eagerShared,
+  resolveShared,
+  SERVER_CONTAINER_FILENAME,
+  tanstackStartSharedPackages,
+} from "./shared";
 import {
   createRemoteStylesheetResolverModule,
   REMOTE_STYLESHEET_RESOLVER_MODULE,
@@ -54,11 +60,6 @@ export type TanStackStartRsbuildModuleFederationOptions = {
   server?: ServerFederationOptions | true;
 };
 
-// The server container sits next to the manifest, like a Vite remote's SSR entry. Hosts
-// resolve its chunks from either the container URL (Module Federation's Node runtime) or
-// the manifest URL (`@module-federation/vite`), so both must share a directory. The
-// extension says the container is CommonJS.
-const SERVER_CONTAINER_FILENAME = "remoteEntry.ssr.cjs";
 const SERVER_CHUNK_DIR = "ssr";
 const SERVER_CONTAINER_ENVIRONMENT = "mf-server";
 const NODE_ENTRY_LOADER = "@module-federation/tanstack/node-entry-loader";
