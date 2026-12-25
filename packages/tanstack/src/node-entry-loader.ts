@@ -264,7 +264,7 @@ async function loadCommonJsEntry(args: LoadEntryArgs, options: NodeEntryLoaderOp
     throw error;
   }
   if (read) {
-    recordVersion(args.origin, name, { urls: read.urls, version: read.version, vite: false });
+    recordVersion(args.origin, name, { urls: read.urls, hashes: read.hashes, vite: false });
   }
   return remoteEntry;
 }
@@ -324,14 +324,14 @@ type RemoteRead = {
   /** The manifest the remote was resolved from, if any, and the server entry it loaded. */
   urls: string[];
   texts: Promise<string>[];
-  /** Hash of their contents; undefined when one could not be read. */
-  version: Promise<string | undefined>;
+  /** Hash of each content; undefined for one that could not be read. */
+  hashes: Promise<(string | undefined)[]>;
 };
 
 type RemoteVersion = {
   urls: string[];
   /** The load's read; absent when the remote is not hashed. */
-  version?: Promise<string | undefined>;
+  hashes?: Promise<(string | undefined)[]>;
   /** The Vite loader loaded it, and keeps its own cache of entries. */
   vite: boolean;
   /** What the check at expiry read of the changed remote, for the reload to reuse. */
@@ -426,13 +426,13 @@ async function loadModuleEntry(args: LoadEntryArgs, options: NodeEntryLoaderOpti
 
   const revalidating = isRevalidationEnabled(options.maxAgeMs);
   // Only a built SSR entry is loaded as is. From `remoteEntry.js`, the loader finds the SSR
-  // entry itself, and a development entry stays the same while its modules change.
+  // entry itself, and a development entry stays the same while its modules change. The read
+  // is requested before the loader's own fetch, so it reads the loaded version or an older
+  // one, and the load does not wait for it.
   const read =
     revalidating && isSsrEntry(entry) && !resolveViteDevEntry(entry)
       ? readForLoad(args.origin, name, remoteVersionUrls(args), options)
       : undefined;
-  // Read before loading, so a deploy in between is seen as a change at the next check.
-  await read?.version;
 
   let remoteEntry: RemoteEntryExports | void;
   try {
@@ -517,7 +517,7 @@ async function loadModuleEntry(args: LoadEntryArgs, options: NodeEntryLoaderOpti
   if (revalidating) {
     recordVersion(args.origin, name, {
       urls: read?.urls ?? [],
-      version: read?.version,
+      hashes: read?.hashes,
       vite: true,
     });
   }
@@ -540,21 +540,19 @@ function remoteVersionUrls({ origin, remoteInfo }: LoadEntryArgs) {
   );
 }
 
-/** Fetches the remote's manifest and server entry, and hashes them. */
+/** Fetches the remote's manifest and server entry, and hashes each. */
 function readRemote(urls: string[], options: RemoteFetchOptions): RemoteRead {
+  const { createHash } = process.getBuiltinModule("node:crypto") as typeof import("node:crypto");
   const texts = urls.map((url) => fetchRemoteText(url, options));
-  const version = Promise.all(texts).then(
-    (contents) => {
-      const { createHash } = process.getBuiltinModule(
-        "node:crypto",
-      ) as typeof import("node:crypto");
-      const hash = createHash("sha256");
-      for (const text of contents) hash.update(text).update("\0");
-      return hash.digest("hex");
-    },
-    () => undefined,
+  const hashes = Promise.all(
+    texts.map((text) =>
+      text.then(
+        (content) => createHash("sha256").update(content).digest("hex"),
+        () => undefined,
+      ),
+    ),
   );
-  return { urls, texts, version };
+  return { urls, texts, hashes };
 }
 
 /** Reuses what the check at expiry read, so a reload does not wait on a second read. */
@@ -593,13 +591,17 @@ async function keepsLoadedRemote(
   options: RemoteFetchOptions,
 ) {
   const loaded = remoteVersions.get(origin)?.get(remoteName);
-  const loadedVersion = await loaded?.version;
+  const loadedHashes = await loaded?.hashes;
   // A remote's own remotes are refreshed only when it is reloaded.
-  if (!loaded || loadedVersion === undefined || loadsRemotes(remoteName)) return false;
+  if (!loaded || !loadedHashes || loadedHashes.includes(undefined) || loadsRemotes(remoteName)) {
+    return false;
+  }
   const read = readRemote(loaded.urls, options);
-  const version = await read.version;
-  if (version === undefined || version === loadedVersion) return true;
-  loaded.reread = read;
+  const hashes = await read.hashes;
+  // The manifest comes first: once it changed, the server entry it named may be gone.
+  const changed = hashes.findIndex((hash, index) => hash !== loadedHashes[index]);
+  if (changed === -1 || hashes[changed] === undefined) return true;
+  if (!hashes.includes(undefined)) loaded.reread = read;
   return false;
 }
 
