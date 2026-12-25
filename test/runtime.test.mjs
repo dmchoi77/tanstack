@@ -42,7 +42,7 @@ before(async () => {
       return;
     }
     const body = typeof file.body === "function" ? file.body() : file.body;
-    const send = () => response.writeHead(200, { "content-type": file.type }).end(body);
+    const send = async () => response.writeHead(200, { "content-type": file.type }).end(await body);
     if (file.delayMs) setTimeout(send, file.delayMs);
     else send();
   });
@@ -287,6 +287,48 @@ test("re-evaluates this adapter's CommonJS containers after maxAgeMs only when t
   assert.equal(requests.filter((request) => request === path).length, 5);
 });
 
+test("reloads a remote whose manifest moved its server entry", async () => {
+  const remote = (path) => serveCommonJsRemote(`/revalidate-moved/${path}/remoteEntry.ssr.cjs`);
+  const [v1, v2] = [remote("v1"), remote("v2")];
+  v2.version = "v2";
+  let path = "v1";
+  const manifest = serve(
+    "/revalidate-moved/mf-manifest.json",
+    () =>
+      JSON.stringify({
+        id: "moved_remote",
+        name: "moved_remote",
+        metaData: {
+          name: "moved_remote",
+          type: "app",
+          globalName: "remote",
+          publicPath: "auto",
+          buildInfo: { buildVersion: "1.0.0", buildName: "moved_remote" },
+          remoteEntry: { name: "remoteEntry.js", path, type: "global" },
+          ssrRemoteEntry: { name: "remoteEntry.ssr.cjs", path, type: "commonjs-module" },
+          types: { path: "", name: "", zip: "", api: "" },
+        },
+        shared: [],
+        remotes: [],
+        exposes: [],
+      }),
+    "application/json",
+  );
+  const host = createInstance({
+    name: "moved_host",
+    remotes: [{ name: "moved_remote", entry: manifest }],
+    plugins: [nodeEntryLoader({ maxAgeMs: 0 })],
+  });
+  const load = async () => (await host.loadRemote("moved_remote/Value")).default;
+
+  assert.deepEqual([await load(), await load()], ["v1", "v1"]);
+  // A deploy under a new path that removes the old one.
+  path = "v2";
+  files.delete("/revalidate-moved/v1/remoteEntry.ssr.cjs");
+  assert.equal(await load(), "v2");
+  assert.deepEqual([v1.evaluations, v2.evaluations], [1, 1]);
+});
+
 test("a load that began before an expiry leaves the remote's revalidation pending", async () => {
   const originalNow = Date.now;
   let now = 0;
@@ -472,6 +514,37 @@ test("re-imports a Vite SSR entry after maxAgeMs only when it changed", async ()
     second: { default: "v2" },
     evaluations: 2,
   });
+});
+
+test("loads a Vite SSR entry while its version is read", async () => {
+  const path = "/revalidate-vite-parallel";
+  const { entry } = serveViteRemote(path);
+  const file = files.get(`${path}/remoteEntry.ssr.js`);
+  const source = file.body;
+  // Answers only once the loader's own request arrives next to the read.
+  let fetches = 0;
+  let bothSent;
+  const both = new Promise((resolve) => (bothSent = resolve));
+  file.body = () => {
+    if (++fetches === 2) bothSent();
+    return both.then(source);
+  };
+  const outcome = await runInHost(`
+    const { createRequire } = await import("node:module");
+    const { createInstance } = createRequire(process.cwd() + "/package.json")(
+      "@module-federation/runtime",
+    );
+    const host = createInstance({
+      name: "parallel_vite_host",
+      remotes: [{ name: "parallel_vite_remote", entry: ${JSON.stringify(entry)}, type: "module" }],
+      plugins: [loader({ maxAgeMs: 0, fetchTimeoutMs: 1000 })],
+    });
+    const load = () => host.loadRemote("parallel_vite_remote/Value");
+    const values = [await load(), await load()];
+    console.log(JSON.stringify({ values, evaluations: globalThis.viteEntryEvaluations }));
+  `);
+  // The read completed, so the unchanged remote is kept.
+  assert.deepEqual(outcome, { values: [{ default: "v1" }, { default: "v1" }], evaluations: 1 });
 });
 
 test("re-imports a Vite remote declared by its remoteEntry.js at every expiry", async () => {
