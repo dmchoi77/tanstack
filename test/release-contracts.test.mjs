@@ -10,11 +10,12 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import Module, { createRequire } from "node:module";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
+import { bundledImport, bundlerRuntimeDist } from "./support/bundler-remotes.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const packageRoot = join(root, "packages", "tanstack");
@@ -609,35 +610,36 @@ test("Rsbuild SSR hosts with maxAgeMs refresh the remotes their imports loaded",
   assert.equal(refreshPlugins(true).length, 0);
   const maxAgeMs = 50;
   const [plugin] = refreshPlugins({ ssrEntryLoader: { maxAgeMs } });
+  const warnings = [];
   let transform;
-  plugin.setup({ transform: (options, handler) => (transform = { handler, options }) });
+  plugin.setup({
+    logger: { warn: (message) => warnings.push(message) },
+    transform: (options, handler) => (transform = { handler, options }),
+  });
   // A browser keeps the version its page rendered with.
   assert.deepEqual(transform.options.environments, ["ssr"]);
 
-  const runtimeRoot = findPackageRoot(
-    createRequire(packageRequire.resolve("@module-federation/rsbuild-plugin")).resolve(
-      "@module-federation/webpack-bundler-runtime",
-    ),
-  );
   const patch = (file) => {
-    const path = join(runtimeRoot, "dist", file);
+    const path = join(bundlerRuntimeDist, file);
     assert.ok(transform.options.test.test(path), file);
     const code = readFileSync(path, "utf8");
-    const patched = transform.handler({ code });
+    const patched = transform.handler({ code, resource: path });
     assert.notEqual(patched, code, file);
     assert.equal(patched.split("\n").length, code.split("\n").length, `${file} keeps its lines`);
     return { path, patched };
   };
   patch("remotes.js");
-  assert.equal(transform.handler({ code: "if (data.p) return;" }), "if (data.p) return;");
-
-  // Run the patched runtime the way a server bundle does: load the chunk, then require.
   const { path, patched } = patch("remotes.cjs");
-  const runtime = new Module(path);
-  runtime.filename = path;
-  runtime.paths = Module._nodeModulePaths(dirname(path));
-  runtime._compile(patched, path);
+  assert.deepEqual(warnings, []);
+  // Another bundler runtime version is left as it is, with a warning.
+  const resource = "/node_modules/@module-federation/webpack-bundler-runtime/dist/remotes.js";
+  assert.equal(transform.handler({ code: "if (data.p) return;", resource }), "if (data.p) return;");
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /maxAgeMs/);
+  assert.ok(warnings[0].includes(resource));
 
+  let now = 0;
+  t.mock.method(Date, "now", () => now);
   let version = "v1";
   let loads = 0;
   let sharingInits = 0;
@@ -648,36 +650,13 @@ test("Rsbuild SSR hosts with maxAgeMs refresh the remotes their imports loaded",
       loads++;
       const loaded = version;
       if (loaded === "offline") throw new Error("remote offline");
-      return () => `${id} ${loaded}`;
+      return () => {
+        if (loaded === "broken") throw new Error("expose failed");
+        return `${id} ${loaded}`;
+      };
     },
   };
-  const webpackRequire = (id) => {
-    const module = (webpackRequire.c[id] ??= { exports: {} });
-    if (!module.loaded) {
-      module.loaded = true;
-      webpackRequire.m[id](module);
-    }
-    return module.exports;
-  };
-  Object.assign(webpackRequire, {
-    c: {},
-    federation: { instance },
-    m: {},
-    o: (object, key) => Object.hasOwn(object, key),
-  });
-  const options = {
-    chunkId: "chunk",
-    chunkMapping: { chunk: ["card"] },
-    idToExternalAndNameMapping: { card: ["default", "./Card", "external"] },
-    idToRemoteMap: { card: [{ externalType: "script", name: "remote" }] },
-    webpackRequire,
-  };
-  const importCard = async () => {
-    const promises = [];
-    runtime.exports.remotes({ ...options, promises });
-    await Promise.all(promises);
-    return webpackRequire("card");
-  };
+  const importCard = bundledImport(path, patched, instance);
 
   assert.equal(await importCard(), "remote/Card v1");
   version = "v2";
@@ -695,7 +674,13 @@ test("Rsbuild SSR hosts with maxAgeMs refresh the remotes their imports loaded",
   version = "v3";
   assert.equal(await importCard(), "remote/Card v2");
   assert.equal(loads, 3);
-  await new Promise((resolve) => setTimeout(resolve, maxAgeMs + 10));
+  // So does a version whose module fails to evaluate.
+  now += maxAgeMs;
+  version = "broken";
+  assert.equal(await importCard(), "remote/Card v2");
+  assert.match(mock.calls[1].arguments[1].message, /^expose failed/);
+  now += maxAgeMs;
+  version = "v3";
   assert.equal(await importCard(), "remote/Card v3");
   assert.equal(sharingInits, 1, "a refresh does not initialize every remote's shares again");
 });

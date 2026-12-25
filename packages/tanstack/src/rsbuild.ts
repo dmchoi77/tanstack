@@ -531,9 +531,13 @@ function remoteRefreshPlugin({
       "if (refreshing) { data.p = 1; data.refreshFailedAt = Date.now(); " +
         `return console.error("${REFRESH_FAILED}", error); } $&`,
     ],
+    // A refresh evaluates the new module before it replaces the loaded one.
     [
-      /webpackRequire\.m\[id\]\s*=\s*\(module\)\s*=>/,
-      "if (webpackRequire.c) delete webpackRequire.c[id]; $&",
+      /webpackRequire\.m\[id\]\s*=\s*\(module\)\s*=>\s*\{\s*module\.exports\s*=\s*factory\(\);/,
+      "if (refreshing) { if (!factory) return; " +
+        "try { const evaluated = factory(); factory = () => evaluated; } catch (error) { " +
+        `data.refreshFailedAt = Date.now(); return console.error("${REFRESH_FAILED}", error); } } ` +
+        "if (webpackRequire.c) delete webpackRequire.c[id]; $&",
     ],
     // Sharing is initialized already, and doing it again would load every remote.
     [/instance\.options\.shareStrategy === "version-first"/, "!refreshing && $&"],
@@ -541,11 +545,22 @@ function remoteRefreshPlugin({
   return {
     name: "tanstack-start-federation-remote-refresh",
     setup(api) {
-      api.transform({ test: BUNDLER_REMOTES_RUNTIME, environments: [environment] }, ({ code }) =>
-        // A partial patch could replace a loaded module with a failed one.
-        patches.every(([pattern]) => pattern.test(code))
-          ? patches.reduce((patched, [pattern, value]) => patched.replace(pattern, value), code)
-          : code,
+      api.transform(
+        { test: BUNDLER_REMOTES_RUNTIME, environments: [environment] },
+        ({ code, resource }) => {
+          // A partial patch could replace a loaded module with a failed one.
+          if (patches.every(([pattern]) => pattern.test(code))) {
+            return patches.reduce(
+              (patched, [pattern, value]) => patched.replace(pattern, value),
+              code,
+            );
+          }
+          api.logger.warn(
+            `ssrEntryLoader.maxAgeMs does not apply to import() of remotes: this adapter ` +
+              `cannot patch ${resource}. loadRemote() still picks up new versions.`,
+          );
+          return code;
+        },
       );
     },
   };

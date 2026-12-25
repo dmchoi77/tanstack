@@ -263,9 +263,10 @@ disable it. Concurrent requests for an expired remote share one revalidation
 request on this adapter path.
 
 On the server, `loadRemote()`, `import("remote/Expose")`, and `lazyRemote`'s
-`preload()` pick up the new version; a static `import` keeps the first one. When
-a refresh fails, `import()` logs the error and keeps its loaded version for
-another `maxAgeMs`.
+`preload()` pick up the new version; a static `import` keeps the first one, so
+import exposes that share state, such as a context and its consumers, the same
+way. When a refresh fails, `import()` logs the error and keeps its loaded
+version for another `maxAgeMs`.
 
 Revalidation makes subsequent loads use the new remote entry and exposed
 modules, but does not safely replace already loaded process-level shared
@@ -330,8 +331,7 @@ rendering or hydration recovery instead.
   starts, and the first after a remote recovers. Once `preload()` resolves, the
   component renders the module directly. `preload()` shares load attempts,
   failures, and `retryAfterMs` with rendering, so a loader and a render never
-  load a remote twice. On a server, it also picks up a version that `maxAgeMs`
-  refreshed. This retry policy does not make an SSR error boundary render
+  load a remote twice. This retry policy does not make an SSR error boundary render
   its fallback. The import itself loads again after a failure too: `@module-federation/vite`
   1.23.3+ retries failed server loads, and the Rsbuild adapter removes a failed
   remote module from Rspack's module cache.

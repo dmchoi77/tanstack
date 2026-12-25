@@ -27,8 +27,8 @@ export type LazyRemoteComponent<T extends ComponentType<any>> = ComponentType<Co
    * Loads the remote now and resolves with its module. Shares attempts, failures, and
    * `retryAfterMs` with rendering, so a loader and a render never load the remote twice.
    *
-   * On a server, it also picks up a remote that was refreshed since, and keeps the loaded
-   * one if the refresh fails.
+   * On an Rsbuild host's server with `ssrEntryLoader.maxAgeMs`, it also picks up a remote
+   * that was refreshed since, and keeps the loaded one if the refresh fails.
    */
   preload(): Promise<{ default: T }>;
 };

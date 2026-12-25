@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -9,6 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { after, before, test } from "node:test";
+import { bundledImport, bundlerRuntimeDist } from "./support/bundler-remotes.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const dist = join(root, "packages", "tanstack", "dist");
@@ -21,6 +22,9 @@ const {
   lazyRemote,
   RemoteStylesheetResolutionError,
 } = await import(pathToFileURL(join(dist, "runtime.js")).href);
+const { tanstackStartModuleFederation: rsbuildFederation } = await import(
+  pathToFileURL(join(dist, "rsbuild.js")).href
+);
 // The React copy the runtime resolves.
 const packageRequire = createRequire(join(root, "packages", "tanstack", "package.json"));
 const { createInstance, init } = packageRequire("@module-federation/runtime");
@@ -434,6 +438,30 @@ test("reloads a container that loads remotes of its own at every expiry", async 
   for (let index = 0; index < 3; index++) await host.loadRemote("nested_container/Value");
   // Its own remotes would otherwise keep their first versions.
   assert.equal(container.evaluations, 3);
+});
+
+test("import() does not re-evaluate an unchanged container at each expiry", async () => {
+  const container = serveCommonJsRemote("/import-unchanged/remoteEntry.ssr.cjs");
+  const host = commonJsHost("import_unchanged_host", { import_unchanged: container }, 0);
+  // The bundler runtime an Rsbuild SSR host with the same maxAgeMs bundles.
+  const [refresh] = rsbuildFederation({
+    federation: { name: "import_unchanged_host", remotes: { import_unchanged: container.entry } },
+    server: { ssrEntryLoader: { maxAgeMs: 0 } },
+  }).filter(({ name }) => name === "tanstack-start-federation-remote-refresh");
+  let patch;
+  refresh.setup({ transform: (_, handler) => (patch = handler) });
+  const path = join(bundlerRuntimeDist, "remotes.cjs");
+  const code = patch({ code: readFileSync(path, "utf8"), resource: path });
+  const importCard = bundledImport(path, code, host, "import_unchanged");
+
+  for (let index = 0; index < 10; index++) {
+    assert.deepEqual(await importCard(), { default: "v1" });
+  }
+  // A static import keeps the first container's modules; a second one would split their state.
+  assert.equal(container.evaluations, 1);
+  container.version = "v2";
+  assert.deepEqual(await importCard(), { default: "v2" });
+  assert.equal(container.evaluations, 2);
 });
 
 test("allows disabling the CommonJS entry timeout", async () => {
@@ -1643,6 +1671,8 @@ test("lazyRemote.preload lets a streaming server render the remote inline, also 
 });
 
 test("lazyRemote.preload refreshes a loaded remote on a server, and keeps it during an outage", async (t) => {
+  let now = 0;
+  t.mock.method(Date, "now", () => now);
   let version = "v1";
   let loads = 0;
   const RemoteCard = lazyRemote(
@@ -1671,6 +1701,6 @@ test("lazyRemote.preload refreshes a loaded remote on a server, and keeps it dur
   version = "v3";
   assert.equal(await request(), "<p>v2</p>");
   assert.equal(loads, 3, "a failed refresh waits for retryAfterMs");
-  await new Promise((resolve) => setTimeout(resolve, 60));
+  now += 50;
   assert.equal(await request(), "<p>v3</p>");
 });
