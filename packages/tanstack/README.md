@@ -246,11 +246,14 @@ tanstackStartModuleFederation({
 ```
 
 For an Rsbuild host, when `maxAgeMs` expires, the adapter invalidates the
-Module Federation remote container cache. A Vite remote is invalidated, along
-with the Vite SSR entry-loader cache, only when its manifest or server entry
-changed: Node cannot unload ES modules, so every loaded version stays in memory
-until the host restarts, and memory grows with remote deploys rather than with
-expirations. The option is also forwarded to that loader. `strategy` and
+Module Federation remote container cache, and for a Vite remote the Vite SSR
+entry-loader cache, only when the remote's manifest or server entry changed.
+While they cannot be fetched, the loaded version stays. This applies to this
+adapter's Rsbuild remotes and to Vite remotes declared by `mf-manifest.json` or
+a `.ssr.js` entry. Other remotes, Vite development entries, and remotes that
+load remotes of their own are invalidated at every expiry. Every loaded version
+of a Vite remote stays in memory until the host restarts. The option is also
+forwarded to the Vite SSR entry loader. `strategy` and
 `fetchMaxBytes` apply to Vite SSR entries, while `fetchTimeoutMs` applies to
 both Vite and CommonJS server-entry requests. Set either limit to `0` to
 disable it. Concurrent requests for an expired remote share one revalidation
@@ -260,7 +263,7 @@ Revalidation makes subsequent loads use the new remote entry and exposed
 modules, but does not safely replace already loaded process-level shared
 singletons such as React. Restart the host process after changing a shared
 singleton's version or implementation. For Rsbuild/CommonJS remotes,
-expiration also re-evaluates the downloaded server entry with a forced
+invalidation also re-evaluates the downloaded server entry with a forced
 container re-registration. Module-scope side effects in a remote (for example
 timers or process listeners) are not automatically disposed, so use
 revalidation only for remotes whose evaluation is safe to repeat.
