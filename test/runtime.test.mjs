@@ -572,7 +572,7 @@ test("re-imports a Vite remote declared by its remoteEntry.js at every expiry", 
   });
 });
 
-test("reads an expired Vite remote once, and keeps it while it is unreachable", async () => {
+test("reads an expired Vite remote once, and keeps and reports it while it is unreachable", async () => {
   const path = "/revalidate-vite-reads";
   const { deploy, entry } = serveViteRemote(path);
   const outage = serve(
@@ -588,10 +588,13 @@ test("reads an expired Vite remote once, and keeps it while it is unreachable", 
     const { createInstance } = createRequire(process.cwd() + "/package.json")(
       "@module-federation/runtime",
     );
+    const events = [];
+    const onError = ({ code, phase, remote, status, url }) =>
+      events.push({ code, phase, remote, status, url });
     const host = createInstance({
       name: "reads_vite_host",
       remotes: [{ name: "reads_vite_remote", entry: ${JSON.stringify(entry)}, type: "module" }],
-      plugins: [loader({ maxAgeMs: 0 })],
+      plugins: [loader({ maxAgeMs: 0, onError })],
     });
     const load = () => host.loadRemote("reads_vite_remote/Value");
     await load();
@@ -599,7 +602,7 @@ test("reads an expired Vite remote once, and keeps it while it is unreachable", 
     const deployed = await load();
     await fetch(${JSON.stringify(outage)});
     const unreachable = await load();
-    console.log(JSON.stringify({ deployed, unreachable }));
+    console.log(JSON.stringify({ deployed, unreachable, events }));
   `);
   const remoteRequests = requests.filter((request) => request.startsWith(path));
   const entryRequests = (from, to) =>
@@ -612,6 +615,15 @@ test("reads an expired Vite remote once, and keeps it while it is unreachable", 
   assert.deepEqual(outcome, {
     deployed: { default: "v2" },
     unreachable: { default: "v2" },
+    events: [
+      {
+        code: "TANSTACK-REMOTE-FETCH-HTTP",
+        phase: "fetch",
+        remote: "reads_vite_remote",
+        status: 404,
+        url: entry,
+      },
+    ],
   });
   // The check at expiry reads the entry, and the loader fetches it: one read, not two.
   assert.deepEqual([entryRequests("deploy", "outage"), entryRequests("outage")], [2, 1]);
