@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.5.1 (2026-12-27)
+
+## What's Changed
+* chore(deps): update dependency vite to v8.4.4 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/69
+* fix(deps): update dependency @module-federation/vite to v1.26.1 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/70
+* chore(deps): update dependency turbo to v2.11.15 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/72
+* chore(deps): update dependency turbo to v2.11.16 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/73
+* chore(deps): update dependency turbo to v2.11.17 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/75
+* chore(deps): update pnpm to v12.30.0 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/74
+* chore(deps): update pnpm to v12.30.1 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/76
+* chore(deps): update dependency @rslib/core to v1.1.3 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/77
+* chore(deps): update dependency typescript to v7.1.2 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/79
+* chore(deps): update dependency playwright to v1.66.1 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/78
+* chore(deps): update googleapis/release-please-action action to v5.0.4 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/80
+* chore(deps): update actions/create-github-app-token action to v3.5.0 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/81
+* fix(deps): update dependency @module-federation/vite to v1.26.2 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/82
+* chore(deps): update dependency vite to v8.4.5 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/83
+* chore(deps): update dependency oxlint to v1.99.0 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/85
+* chore(deps): update dependency oxfmt to v0.84.0 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/84
+* chore(deps): update dependency @vitejs/plugin-react to v6.4.0 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/86
+* fix(deps): update tanstack-router monorepo by @renovate[bot] in https://github.com/module-federation/tanstack/pull/87
+* fix(deps): update tanstack-router monorepo by @renovate[bot] in https://github.com/module-federation/tanstack/pull/88
+* chore(deps): update dependency vite to v8.4.6 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/89
+* fix: refresh manifest-declared Vite remotes and reload only changed remotes by @dmchoi77 in https://github.com/module-federation/tanstack/pull/67
+* chore(deps): update dependency @rslib/core to v1.1.4 by @renovate[bot] in https://github.com/module-federation/tanstack/pull/90
+* fix: refresh imported remotes on Rsbuild SSR hosts after maxAgeMs by @dmchoi77 in https://github.com/module-federation/tanstack/pull/68
+
+
+**Full Changelog**: https://github.com/module-federation/tanstack/compare/0.5.0...0.5.1
+
 ## 0.5.0 (2026-12-15)
 
 ## What's Changed
