@@ -212,19 +212,11 @@ async function loadCommonJsEntry(args: LoadEntryArgs, options: NodeEntryLoaderOp
   try {
     source = await (read?.texts[read.urls.indexOf(entry)] ?? fetchRemoteText(entry, options));
   } catch (cause) {
-    const error = new RemoteEntryError(
+    const error = fetchError(
       `Could not fetch the server entry of remote "${name}" from ${entry}.`,
-      {
-        cause,
-        code: cause instanceof RemoteFetchError ? cause.code : undefined,
-        retryable: cause instanceof RemoteFetchError ? cause.retryable : undefined,
-        status: cause instanceof RemoteFetchError ? cause.status : undefined,
-        statusText: cause instanceof RemoteFetchError ? cause.statusText : undefined,
-        bodyPreview: cause instanceof RemoteFetchError ? cause.bodyPreview : undefined,
-        phase: "fetch",
-        remote: name,
-        url: entry,
-      },
+      cause,
+      name,
+      entry,
     );
     reportEntryError(options.onError, error);
     throw error;
@@ -588,7 +580,7 @@ function recordVersion(origin: ModuleFederation, remoteName: string, version: Re
 async function keepsLoadedRemote(
   origin: ModuleFederation,
   remoteName: string,
-  options: RemoteFetchOptions,
+  options: NodeEntryLoaderOptions,
 ) {
   const loaded = remoteVersions.get(origin)?.get(remoteName);
   const loadedHashes = await loaded?.hashes;
@@ -600,7 +592,16 @@ async function keepsLoadedRemote(
   const hashes = await read.hashes;
   // The manifest comes first: once it changed, the server entry it named may be gone.
   const changed = hashes.findIndex((hash, index) => hash !== loadedHashes[index]);
-  if (changed === -1 || hashes[changed] === undefined) return true;
+  if (changed === -1) return true;
+  if (hashes[changed] === undefined) {
+    // The loaded version stays, so no load reports the failure: the check does.
+    const url = loaded.urls[changed]!;
+    await read.texts[changed]!.catch((cause: unknown) => {
+      const message = `Could not fetch ${url} to check remote "${remoteName}" for a new version; the loaded version stays.`;
+      reportEntryError(options.onError, fetchError(message, cause, remoteName, url));
+    });
+    return true;
+  }
   if (!hashes.includes(undefined)) loaded.reread = read;
   return false;
 }
@@ -743,6 +744,21 @@ function createViteLoader(
   };
 }
 
+function fetchError(message: string, cause: unknown, remote: string, url: string) {
+  const fetchCause = cause instanceof RemoteFetchError ? cause : undefined;
+  return new RemoteEntryError(message, {
+    cause,
+    code: fetchCause?.code,
+    retryable: fetchCause?.retryable,
+    status: fetchCause?.status,
+    statusText: fetchCause?.statusText,
+    bodyPreview: fetchCause?.bodyPreview,
+    phase: "fetch",
+    remote,
+    url,
+  });
+}
+
 function reportEntryError(reporter: RemoteErrorReporter | undefined, error: RemoteEntryError) {
   reportRemoteError(reporter, {
     bodyPreview: error.bodyPreview,
@@ -761,7 +777,7 @@ function isRevalidationEnabled(maxAgeMs: number | undefined): maxAgeMs is number
   return typeof maxAgeMs === "number" && Number.isFinite(maxAgeMs) && maxAgeMs >= 0;
 }
 
-function createRevalidationHooks(maxAgeMs: number, fetchOptions: RemoteFetchOptions) {
+function createRevalidationHooks(maxAgeMs: number, options: NodeEntryLoaderOptions) {
   const lastLoadedAtByOrigin = new WeakMap<ModuleFederation, Map<string, number>>();
   // Re-registration is synchronous, but loading and evaluating the new entry is not. Keep a
   // per-remote barrier so concurrent expired requests share that asynchronous revalidation.
@@ -796,7 +812,7 @@ function createRevalidationHooks(maxAgeMs: number, fetchOptions: RemoteFetchOpti
           nextRevalidation.resolve();
         };
         try {
-          if (await keepsLoadedRemote(origin, remote.name, fetchOptions)) {
+          if (await keepsLoadedRemote(origin, remote.name, options)) {
             lastLoadedAt.set(remote.name, Date.now());
             settle();
           } else {

@@ -248,7 +248,8 @@ tanstackStartModuleFederation({
 For an Rsbuild host, when `maxAgeMs` expires, the adapter invalidates the
 Module Federation remote container cache, and for a Vite remote the Vite SSR
 entry-loader cache, only when the remote's manifest or server entry changed.
-While they cannot be fetched, the loaded version stays. This applies to this
+While they cannot be fetched, the loaded version stays and `onError` receives
+the fetch failure at each expiry. This applies to this
 adapter's Rsbuild remotes and to Vite remotes declared by `mf-manifest.json` or
 a `.ssr.js` entry. Other remotes, Vite development entries, and remotes that
 load remotes of their own are invalidated at every expiry. Every loaded version
